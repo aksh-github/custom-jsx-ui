@@ -7,94 +7,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--ssr-header-->
-    <style>
-      ul.nav {
-        display: flex;
-        list-style: none;
-        position: sticky;
-        top: 0;
-        padding: 2em 1em;
-        background: beige;
-        z-index: 99;
-        margin-bottom: 2em;
-        overflow: auto;
-
-        li {
-          margin-right: 20px;
-        }
-
-        li:last-child {
-          margin-right: 0;
-        }
-      }
-
-      .danger {
-        color: red;
-      }
-
-      .long-list {
-        min-height: 8000px;
-        /* content-visibility: auto; */
-        /* contentVisibility2: "auto" }} */
-      }
-
-      .simple-img {
-        height: 200px;
-      }
-
-      .box {
-        display: flex;
-        width: 10px;
-        height: 10px;
-      }
-
-      zero-md {
-        min-height: 500px;
-      }
-
-      .typing {
-        font-size: 24px;
-        animation: typing 1s infinite;
-        width: 20px;
-        height: 20px;
-        background-color: blue;
-        display: inline-block;
-        margin: 5px;
-      }
-
-      @keyframes typing {
-        0% {
-          opacity: 1;
-        }
-        50% {
-          opacity: 0.5;
-        }
-        100% {
-          opacity: 1;
-        }
-      }
-    </style>
-    <script
-      type="module"
-      src="https://cdn.jsdelivr.net/npm/zero-md@3?register"
-    ></script>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+    />
 
     <title>Custom Jsx</title>
   </head>
   <body>
     <!-- for index.js -->
-    <div id="root"><!--ssr-outlet--></div>
-    <!-- <div id="root-vdom"></div> -->
-
-    <!-- <script type="module" src="./src/dom-app/index-dom-6may.jsx"></script> -->
-    <script type="module" src="./src/vdom-app/index-vdom-19-may.jsx"></script>
-    <!-- <script type="module" src="/src/ssr/entry-client.jsx"></script> -->
-    <!-- <script type="module" src="./src/utils/vdom/vdom-key-lib-goog.js"></script> -->
+    <div id="app" class="container"><!--ssr-outlet--></div>
+    <script type="module" src="src/main.jsx"></script>
   </body>
-  <script id="initialData">
-    <!--INITIAL_DATA-->
-  </script>
-  <script id="initialVDom">
-    <!--INITIAL_VDOM2-->
-  </script>
 </html>
