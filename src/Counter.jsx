@@ -1,4 +1,4 @@
-import { state } from "./lib/ui";
+import { state } from "@dom-lib";
 
 export const CounterApp = () => {
   const ctr = state(0);
