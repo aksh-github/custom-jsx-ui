@@ -970,8 +970,9 @@ export function lazy(loader, options = {}) {
 //     {(item, index) => <li>{() => `${index()}: ${item.text}`}</li>}
 //   </For>
 // `each` may be a state, a getter function, or a plain array (rendered once, never updated);
-// anything else throws. `by` defaults to the item itself.
-export function For({ each, by = (item) => item, children }) {
+// anything else throws. `by` defaults to the item itself. `fallback` is shown while the list
+// is empty (see below).
+export function For({ each, by = (item) => item, fallback, children }) {
   const renderItem = Array.isArray(children)
     ? children.find((c) => typeof c === "function")
     : children;
@@ -998,5 +999,26 @@ export function For({ each, by = (item) => item, children }) {
         (each === null ? "null" : typeof each),
     );
   }
-  return list(source, by, renderItem);
+  // return list(source, by, renderItem);
+
+  const rows = list(source, by, renderItem);
+  if (fallback == null) return rows;
+
+  // Shown while `each` is empty. A function is called each time the list becomes empty (so a
+  // JSX fallback is only built when needed); a node or text is used as is. The binding reads
+  // a derived boolean, so it re-runs only when emptiness flips, not on every list change.
+  const empty = derived(() => {
+    const items = source.val;
+    return !Array.isArray(items) || items.length === 0;
+  });
+  const fragment = document.createDocumentFragment();
+  appendChild(fragment, rows);
+  appendChild(fragment, () =>
+    empty.val
+      ? typeof fallback === "function"
+        ? untrack(fallback)
+        : fallback
+      : null,
+  );
+  return fragment;
 }

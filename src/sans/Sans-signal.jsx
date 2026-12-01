@@ -237,11 +237,15 @@ function GenericTab({ prop, search, dataVersion }) {
       }
       {asList ? (
         <ul className="list">
-          <For each={filtered}>{(row) => <RowComponent row={row} />}</For>
+          <For each={filtered} fallback={() => <p>No data yet</p>}>
+            {(row) => <RowComponent row={row} />}
+          </For>
         </ul>
       ) : (
         <div className="search">
-          <For each={filtered}>{(row) => <RowComponent row={row} />}</For>
+          <For each={filtered} fallback={() => <p>No data yet</p>}>
+            {(row) => <RowComponent row={row} />}
+          </For>
         </div>
       )}
     </div>
