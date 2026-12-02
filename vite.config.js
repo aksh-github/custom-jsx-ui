@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from "vite";
 
 const shared = {
   esbuild: {
+    jsx: "transform",
     jsxFactory: "h",
     jsxFragment: "df",
     // jsxInject: `import { h, df } from '/src/lib/vdom/vdom-lib.js'`,
