@@ -796,7 +796,10 @@ export function list(itemsState, keyFn, renderItem) {
     // 3. Move only entries outside the longest already-ordered run
     if (!end.parentNode) {
       if (start.parentNode) start.after(end);
-      else fragment.append(start, end);
+      // Both markers were detached from outside. Use a throwaway fragment: referencing the
+      // outer `fragment` here would capture it in this closure and keep an empty, detached
+      // DocumentFragment alive for the whole lifetime of the list.
+      else document.createDocumentFragment().append(start, end);
     }
     const parent = end.parentNode;
 
