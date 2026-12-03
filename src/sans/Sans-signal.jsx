@@ -78,6 +78,7 @@ const verbFilter = (verb, search) =>
       verb?.ev,
       ...(Array.isArray(verb?.sv) ? verb.sv : []),
       ...(Array.isArray(verb?.mv) ? verb.mv : []),
+      ...(Array.isArray(verb?.mv) ? verb.lyut : []),
     ],
     search,
   );
@@ -219,12 +220,8 @@ function GenericTab({ search, dataVersion, currentTab }) {
     return query ? data.filter((item) => filterFunc(item, query)) : data;
   });
   const visibleLimit = state(INITIAL_RESULTS_LIMIT);
-  const visibleResults = derived(() =>
-    filtered.val.slice(0, visibleLimit.val),
-  );
-  const hasMoreResults = derived(
-    () => visibleLimit.val < filtered.val.length,
-  );
+  const visibleResults = derived(() => filtered.val.slice(0, visibleLimit.val));
+  const hasMoreResults = derived(() => visibleLimit.val < filtered.val.length);
 
   effect(() => {
     search.val;
@@ -244,10 +241,7 @@ function GenericTab({ search, dataVersion, currentTab }) {
 
   let lazyLoadFrame = null;
   const loadMoreIfNearBottom = () => {
-    if (
-      lazyLoadFrame !== null ||
-      visibleLimit.val >= filtered.val.length
-    ) {
+    if (lazyLoadFrame !== null || visibleLimit.val >= filtered.val.length) {
       return;
     }
 
