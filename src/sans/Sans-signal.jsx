@@ -7,6 +7,9 @@ const TABS = {
   WORDS: 1,
 };
 
+const INITIAL_RESULTS_LIMIT = 15;
+const RESULTS_BATCH_SIZE = 15;
+
 const dictionaryData = {
   words: { d: [], hash: 0, updateReqd: false },
   verbs: { d: [], hash: 0, updateReqd: false },
@@ -206,13 +209,78 @@ const checkProcessUpdates = () => {
   );
 };
 
-function GenericTab({ prop, search, dataVersion }) {
+function GenericTab({ search, dataVersion, currentTab }) {
+  const prop = currentTab.val;
   const { title, dkey, filterFunc, RowComponent, asList } = UIObj[prop];
   const filtered = derived(() => {
     dataVersion.val;
     const query = search.val.trim().toLowerCase();
     const data = dictionaryData[dkey].d;
     return query ? data.filter((item) => filterFunc(item, query)) : data;
+  });
+  const visibleLimit = state(INITIAL_RESULTS_LIMIT);
+  const visibleResults = derived(() =>
+    filtered.val.slice(0, visibleLimit.val),
+  );
+  const hasMoreResults = derived(
+    () => visibleLimit.val < filtered.val.length,
+  );
+
+  effect(() => {
+    search.val;
+    dataVersion.val;
+    currentTab.val;
+    visibleLimit.val = INITIAL_RESULTS_LIMIT;
+  });
+
+  const loadMore = () => {
+    if (visibleLimit.val >= filtered.val.length) return;
+
+    visibleLimit.val = Math.min(
+      visibleLimit.val + RESULTS_BATCH_SIZE,
+      filtered.val.length,
+    );
+  };
+
+  let lazyLoadFrame = null;
+  const loadMoreIfNearBottom = () => {
+    if (
+      lazyLoadFrame !== null ||
+      visibleLimit.val >= filtered.val.length
+    ) {
+      return;
+    }
+
+    lazyLoadFrame = requestAnimationFrame(() => {
+      lazyLoadFrame = null;
+
+      const scrollBottom = window.innerHeight + window.scrollY;
+      const pageBottom = document.documentElement.scrollHeight - 250;
+      if (scrollBottom >= pageBottom) loadMore();
+    });
+  };
+
+  onMount(() => {
+    window.addEventListener("scroll", loadMoreIfNearBottom, { passive: true });
+    const timeout = setTimeout(loadMoreIfNearBottom, 0);
+
+    return () => {
+      window.removeEventListener("scroll", loadMoreIfNearBottom);
+      clearTimeout(timeout);
+      if (lazyLoadFrame !== null) {
+        cancelAnimationFrame(lazyLoadFrame);
+        lazyLoadFrame = null;
+      }
+    };
+  });
+
+  effect(() => {
+    filtered.val.length;
+    visibleLimit.val;
+    if (visibleLimit.val >= filtered.val.length) return;
+
+    const timeout = setTimeout(loadMoreIfNearBottom, 0);
+    onCleanup(() => clearTimeout(timeout));
   });
 
   return (
@@ -237,17 +305,22 @@ function GenericTab({ prop, search, dataVersion }) {
       }
       {asList ? (
         <ul className="list">
-          <For each={filtered} fallback={() => <p>No data yet</p>}>
+          <For each={visibleResults} fallback={() => <p>No data yet</p>}>
             {(row) => <RowComponent row={row} />}
           </For>
         </ul>
       ) : (
         <div className="search">
-          <For each={filtered} fallback={() => <p>No data yet</p>}>
+          <For each={visibleResults} fallback={() => <p>No data yet</p>}>
             {(row) => <RowComponent row={row} />}
           </For>
         </div>
       )}
+      {() =>
+        hasMoreResults.val ? (
+          <div className="load-more-sentinel">Loading more...</div>
+        ) : null
+      }
     </div>
   );
 }
@@ -323,13 +396,16 @@ export function SansSignal() {
       {() =>
         isLoaded.val ? (
           <main className="search-wrapper" role="main">
-            {() => (
-              <GenericTab
-                prop={currTab.val}
-                search={search}
-                dataVersion={dataVersion}
-              />
-            )}
+            {() => {
+              currTab.val;
+              return (
+                <GenericTab
+                  search={search}
+                  dataVersion={dataVersion}
+                  currentTab={currTab}
+                />
+              );
+            }}
           </main>
         ) : (
           <p>Loading...</p>
