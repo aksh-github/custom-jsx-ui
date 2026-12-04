@@ -5,7 +5,18 @@ import {
   setQuery,
   back,
   router,
-} from "./lib/router-cla";
+} from "../lib/router-cla.js";
+import { lazy } from "../lib/ui-cla.js";
+
+const LazyRoute = lazy(
+  () =>
+    new Promise((resolve) => setTimeout(resolve, 800)).then(
+      () => import("./LazyRouteDemo.jsx"),
+    ),
+  {
+    fallback: () => <p>Loading this route…</p>,
+  },
+);
 
 const users = { 1: "Ada", 2: "Linus", 3: "Grace" };
 
@@ -101,6 +112,9 @@ export function RouterDemo() {
         <Link href="/files/docs/readme.md" activeClass="active">
           Files
         </Link>
+        <Link href="/lazy" activeClass="active">
+          Lazy route
+        </Link>
         <Link href="/old-home">Redirect</Link>
         <Link href="/nope">Broken link</Link>
         <button onClick={() => navigate("/users/2/posts/7")}>
@@ -118,6 +132,7 @@ export function RouterDemo() {
           "/users/:id/*": UserDetail,
           "/search": Search,
           "/files/*path": Files,
+          "/lazy": LazyRoute,
           "/old-home": { redirect: "/" },
         }}
         fallback={() => <p>404 — page not found</p>}
