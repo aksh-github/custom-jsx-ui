@@ -1,4 +1,11 @@
-import { Routes, Link, navigate, setQuery, back, router } from "./lib/router";
+import {
+  Routes,
+  Link,
+  navigate,
+  setQuery,
+  back,
+  router,
+} from "./lib/router-cla";
 
 const users = { 1: "Ada", 2: "Linus", 3: "Grace" };
 
