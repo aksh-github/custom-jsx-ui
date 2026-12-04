@@ -9,7 +9,7 @@ import { CounterApp } from "./Counter";
 // import { JsxDemo } from "./JsxDemo";
 // import { DragDropDemo } from "./DragDropDemo";
 // import { LazyTest } from "./LazyTest";
-import { RouterDemo } from "./RouterDemo";
+import { RouterDemo } from "./compos/RouterDemo";
 import { SansSignal } from "./sans/Sans-signal";
 import { PerfTest } from "./compos/Perfo-Table";
 // import { h } from "./lib/ui-jsx";
