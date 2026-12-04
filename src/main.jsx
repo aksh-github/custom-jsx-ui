@@ -3,37 +3,33 @@ import { createRoot, For } from "@dom-lib";
 // import { For } from "./lib/ui-jsx-cla";
 // import { TodoApp } from "./Todo";
 // import { ListStressTest } from "./LongList";
-// import { CounterApp } from "./Counter";
+import { CounterApp } from "./Counter";
 // import { LifecycleDemo } from "./Lifecycle";
 // import { MountCleanupDemo } from "./MountCleanup";
 // import { JsxDemo } from "./JsxDemo";
 // import { DragDropDemo } from "./DragDropDemo";
 // import { LazyTest } from "./LazyTest";
-// import { RouterDemo } from "./RouterDemo";
+import { RouterDemo } from "./RouterDemo";
 import { SansSignal } from "./sans/Sans-signal";
+import { PerfTest } from "./compos/Perfo-Table";
 // import { h } from "./lib/ui-jsx";
 
 // import "./style.css";
-
-const items = [
-  { id: 1, text: "one" },
-  { id: 2, text: "two" },
-  { id: 3, text: "three" },
-];
 
 // Mount inside a top-level root so the entire app can also be unmounted cleanly if needed
 createRoot((disposeApp) => {
   // document.querySelector("#app").append(ListStressTest());
   // document.querySelector("#app").append(TodoApp());
-  // document.querySelector("#app").append(<RouterDemo />);
+  document.querySelector("#app").append(<RouterDemo />);
   // document.querySelector("#app").append(<CounterApp />);
   // document.querySelector("#app").append(LifecycleDemo());
   // document.querySelector("#app").append(MountCleanupDemo());
   // document.querySelector("#app").append(JsxDemo());
   // document.querySelector("#app").append(<DragDropDemo />);
-  document.querySelector("#app").append(<SansSignal />);
+  // document.querySelector("#app").append(<SansSignal />);
 
   // document.querySelector("#app").append(LazyTest());
+  // document.querySelector("#app").append(<PerfTest />);
 
   // document.querySelector("#app").append(
   //   <>
