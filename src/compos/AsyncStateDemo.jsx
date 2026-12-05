@@ -46,10 +46,13 @@ async function* streamUpdates(signal) {
 
 export function AsyncStateDemo() {
   const selectedName = state("Ada");
+  // promise
   const profile = asyncState(
     (signal) => loadProfile(selectedName.val, signal),
     { initialValue: null },
   );
+
+  // stream
   const updates = asyncState((signal) => streamUpdates(signal), {
     initialValue: null,
   });
@@ -102,8 +105,13 @@ export function AsyncStateDemo() {
             );
           }}
         </AsyncView>
+        <button
+          disabled={() => !updates.val.done}
+          onClick={() => updates.refetch()}
+        >
+          Restart stream
+        </button>
       </div>
-      <button onClick={() => updates.refetch()}>Restart stream</button>
     </section>
   );
 }
