@@ -7,6 +7,7 @@ import {
   router,
 } from "../lib/router-cla.js";
 import { lazy } from "../lib/ui-cla.js";
+import { AsyncStateDemo } from "./AsyncStateDemo.jsx";
 
 const LazyRoute = lazy(
   () =>
@@ -115,6 +116,9 @@ export function RouterDemo() {
         <Link href="/lazy" activeClass="active">
           Lazy route
         </Link>
+        <Link href="/async-state" activeClass="active">
+          Async state
+        </Link>
         <Link href="/old-home">Redirect</Link>
         <Link href="/nope">Broken link</Link>
         <button onClick={() => navigate("/users/2/posts/7")}>
@@ -133,6 +137,7 @@ export function RouterDemo() {
           "/search": Search,
           "/files/*path": Files,
           "/lazy": LazyRoute,
+          "/async-state": AsyncStateDemo,
           "/old-home": { redirect: "/" },
         }}
         fallback={() => <p>404 — page not found</p>}
