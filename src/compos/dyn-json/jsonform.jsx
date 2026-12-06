@@ -1,4 +1,5 @@
 import { derived, effect, For, state, untrack } from "@dom-lib";
+import { getFieldId, getFieldRenderer } from "./fields";
 import { isFormValid, validate } from "./utils";
 
 let nextJsonFormInstanceId = 0;
@@ -12,8 +13,14 @@ const ErrorMessage = ({ id, error }) => (
   </div>
 );
 
+// `onBlur` is attached per control only (not on the <form>). Native `blur`
+// doesn't bubble, so a form-level handler would either never fire or fire a
+// second time, depending on how the lib wires events.
 const Field = ({ field, formState, formInstanceId, onBlur }) => {
-  const fieldId = `${formInstanceId}-${field.id || field.name}`;
+  const Control = getFieldRenderer(field.type);
+  if (!Control) return null;
+
+  const fieldId = getFieldId(formInstanceId, field);
   const errorId = `${fieldId}-error`;
   const value = () =>
     formState.val?.[field.name]?.value ??
@@ -22,108 +29,21 @@ const Field = ({ field, formState, formInstanceId, onBlur }) => {
     "";
   const error = () => formState.val?.[field.name]?.error ?? "";
 
-  let control;
-  switch (field.type) {
-    case "text":
-    case "email":
-    case "password":
-      control = (
-        <div>
-          <label htmlFor={fieldId} className="form-label">
-            {field.label}
-          </label>
-          <input
-            type={field.type}
-            className={"col-sm-10 " + field.className}
-            id={fieldId}
-            name={field.name}
-            aria-describedby={errorId}
-            placeholder={field.placeholder || ""}
-            required={field.required}
-            value={value}
-            onBlur={onBlur}
-          />
-        </div>
-      );
-      break;
-    case "select":
-      control = (
-        <div>
-          <label htmlFor={fieldId} className="form-label">
-            {field.label}
-          </label>
-          <select
-            aria-label={field.label}
-            className={"col-sm-101 " + field.className}
-            id={fieldId}
-            name={field.name}
-            aria-describedby={errorId}
-            onBlur={onBlur}
-            value={value}
-          >
-            {field.children.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      );
-      break;
-    case "checkbox":
-      control = (
-        <div>
-          <input
-            type="checkbox"
-            className={field.className}
-            id={fieldId}
-            name={field.name}
-            aria-describedby={errorId}
-            required={field.required}
-            checked={value}
-            onBlur={onBlur}
-          />
-          <label className="form-check-label" htmlFor={fieldId}>
-            {field.label}
-          </label>
-        </div>
-      );
-      break;
-    case "textarea":
-      control = (
-        <div>
-          <label htmlFor={fieldId} className="form-label">
-            {field.label}
-          </label>
-          <textarea
-            className={"col-sm-10 " + field.className}
-            id={fieldId}
-            name={field.name}
-            aria-describedby={errorId}
-            placeholder={field.placeholder || ""}
-            required={field.required}
-            rows={field.rows}
-            cols={field.cols}
-            value={value}
-            onBlur={onBlur}
-          ></textarea>
-        </div>
-      );
-      break;
-    default:
-      control = null;
-  }
-
-  return control ? (
+  return (
     <div className="mb-3">
-      {control}
+      <Control
+        field={field}
+        fieldId={fieldId}
+        errorId={errorId}
+        value={value}
+        onBlur={onBlur}
+      />
       <ErrorMessage id={errorId} error={error} />
     </div>
-  ) : null;
+  );
 };
 
-const getInitialFieldValue = (field) =>
-  field.value ?? field.defaultValue ?? "";
+const getInitialFieldValue = (field) => field.value ?? field.defaultValue ?? "";
 
 const JsonForm = ({
   uiJson,
@@ -132,8 +52,7 @@ const JsonForm = ({
   usecaseChanged,
   instanceId,
 }) => {
-  const formInstanceId =
-    instanceId || `json-form-${++nextJsonFormInstanceId}`;
+  const formInstanceId = instanceId || `json-form-${++nextJsonFormInstanceId}`;
   const formState = state(null);
   const formValid = derived(() => {
     const schema = uiJson.val;
@@ -223,12 +142,18 @@ const JsonForm = ({
     const currentState = formState.val;
     if (!currentState?.[name]) return;
 
+    const error = validate(uiJson.val, name, fieldValue);
+    // Skip the write if nothing changed, so we don't trigger needless updates.
+    if (
+      currentState[name].value === fieldValue &&
+      currentState[name].error === error
+    ) {
+      return;
+    }
+
     formState.val = {
       ...currentState,
-      [name]: {
-        value: currentState[name].value,
-        error: validate(uiJson.val, name, fieldValue),
-      },
+      [name]: { value: fieldValue, error },
     };
   };
 
@@ -244,7 +169,6 @@ const JsonForm = ({
         hidden={() => !uiJson.val}
         noValidate
         className={() => uiJson.val?.form?.className}
-        onBlur={onBlur}
         onChange={handleChange}
         onSubmit={handleSubmit}
       >

@@ -1,102 +1,132 @@
-let promise = null;
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
 
-export const loadUI = async (url) => {
-  // try {
-  //   const response = await fetch(url);
-  //   const data = await response.json();
+/** Join class names, skipping falsy values (avoids the "undefined" class). */
+export const cx = (...parts) => parts.filter(Boolean).join(" ");
 
-  //   return data;
-  // } catch (error) {
-  //   console.error("Error loading UI JSON:", error);
-  //   // return null;
-  //   throw error;
-  // }
-  if (!promise) {
-    promise = fetch(url).then((res) => res.json());
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+
+// Cache is keyed by URL so different URLs never share a response.
+const uiCache = new Map();
+
+export const loadUI = (url) => {
+  if (!uiCache.has(url)) {
+    const request = fetch(url)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error(
+            `Failed to load form (${res.status} ${res.statusText})`,
+          );
+        }
+        return res.json();
+      })
+      .catch((error) => {
+        // Never cache a failure, so a later call can retry.
+        uiCache.delete(url);
+        throw error;
+      });
+    uiCache.set(url, request);
   }
-  return promise;
+  return uiCache.get(url);
 };
 
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+// Compiled regexes, keyed by flags + pattern. `null` marks an invalid pattern
+// so we only warn once and don't retry compiling on every keystroke.
+const regexCache = new Map();
+
+const getRegex = (pattern, flags = "") => {
+  const key = `${flags}/${pattern}`;
+  if (!regexCache.has(key)) {
+    let regex = null;
+    try {
+      regex = new RegExp(pattern, flags);
+    } catch (error) {
+      console.warn(`Invalid validation pattern in UI JSON: ${pattern}`, error);
+    }
+    regexCache.set(key, regex);
+  }
+  return regexCache.get(key);
+};
+
+const isEmpty = (value) => {
+  if (value == null) return true;
+  if (typeof value === "boolean") return value === false; // required checkbox must be checked
+  if (typeof value === "string") return value.trim() === "";
+  return false; // numbers (including 0) and other values count as filled
+};
+
+/**
+ * Validates one field value against its `validation` block in the UI JSON.
+ *
+ * Supported rules: required, minLength, maxLength, pattern (+ optional flags).
+ * Custom messages: `validation.messages.{required|minLength|maxLength|pattern}`.
+ * Returns an error string, or "" when valid.
+ */
 export const validate = (uiJson, name, value) => {
-  if (!uiJson || !uiJson.form || !uiJson.form.children) {
-    console.error("UI JSON not loaded yet");
-    return "";
-  }
+  const field = uiJson?.form?.children?.find((f) => f.name === name);
+  const validation = field?.validation;
+  if (!validation) return "";
 
-  const field = uiJson.form.children.find((f) => f.name === name);
-  if (!field) {
-    console.error("Field not found in UI JSON:", name);
-    return "";
-  }
-
-  const { validation } = field;
-
-  // const validation = {
-  //   username: {
-  //     required: true,
-  //     minLength: 3,
-  //     maxLength: 16,
-  //     pattern: /^[A-Za-z0-9]+$/,
-  //   },
-  //   email: {
-  //     required: true,
-  //     pattern:
-  //       /^([a-zA-Z0-9_.-])+@([a-zA-Z0-9-])+(\.[a-zA-Z0-9-]+)*\.[a-zA-Z]{2,4}$/,
-  //   },
-  //   password: {
-  //     required: true,
-  //     minLength: 8,
-  //     maxLength: 20,
-  //     pattern:
-  //       /^(?=.*[a-zA-Z])(?=.*[0-9])(?=.*[!@#$%^&*])[a-zA-Z0-9!@#$%^&*]{8,20}$/,
-  //   },
-  // };
-
-  if (!validation) {
-    return "";
-  }
-
+  const label = field.label || field.name;
+  const message = (rule, fallback) => validation.messages?.[rule] ?? fallback;
   const isStringValue = typeof value === "string";
-  let error = "";
-  if (validation.required && !value) {
-    error = `Please enter Field`;
-  } else if (
-    isStringValue &&
-    validation.minLength != null &&
-    value.length < validation.minLength
-  ) {
-    error = `Field should be at least ${validation.minLength} characters`;
-  } else if (
-    isStringValue &&
-    validation.maxLength != null &&
-    value.length > validation.maxLength
-  ) {
-    error = `Field should be at most ${validation.maxLength} characters`;
-  } else if (isStringValue && validation.pattern) {
-    const regex = new RegExp(validation.pattern);
-    if (!regex.test(value)) {
-      error = `Field does not match the required pattern`;
+
+  if (validation.required && isEmpty(value)) {
+    return message(
+      "required",
+      typeof value === "boolean"
+        ? `${label} must be checked`
+        : `Please enter ${label}`,
+    );
+  }
+
+  if (isStringValue) {
+    if (validation.minLength != null && value.length < validation.minLength) {
+      return message(
+        "minLength",
+        `${label} should be at least ${validation.minLength} characters`,
+      );
+    }
+
+    if (validation.maxLength != null && value.length > validation.maxLength) {
+      return message(
+        "maxLength",
+        `${label} should be at most ${validation.maxLength} characters`,
+      );
+    }
+
+    // Skip pattern on empty optional fields; "required" handles emptiness.
+    if (validation.pattern && value !== "") {
+      const regex = getRegex(validation.pattern, validation.flags);
+      if (regex) {
+        regex.lastIndex = 0; // guards against g/y flags carrying state
+        if (!regex.test(value)) {
+          return message(
+            "pattern",
+            `${label} does not match the required pattern`,
+          );
+        }
+      }
     }
   }
 
-  return error;
+  return "";
 };
 
 export const isFormValid = (uiJson, formState) => {
-  if (!uiJson || !formState) {
-    console.error("UI JSON or form state not loaded yet");
-    return false;
-  }
+  if (!uiJson || !formState) return false;
 
-  let isValid = true;
   for (const fieldName in formState) {
-    const field = formState[fieldName];
-    const { value } = field;
-    const error = validate(uiJson, fieldName, value);
-    if (error) {
-      isValid = false;
-      break; // Stop on first error
+    if (validate(uiJson, fieldName, formState[fieldName]?.value)) {
+      return false; // stop on first error
     }
   }
-  return isValid;
+  return true;
 };
