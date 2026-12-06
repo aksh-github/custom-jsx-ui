@@ -8,6 +8,7 @@ import {
 } from "../lib/router-cla.js";
 import { lazy } from "../lib/ui-cla.js";
 import { AsyncStateDemo } from "./AsyncStateDemo.jsx";
+import { AsyncAdvanced } from "./AsyncStateDemo2.jsx";
 import { JsonFormConsumer } from "./dyn-json/JsonFormConsumer.jsx";
 
 const LazyRoute = lazy(
@@ -130,6 +131,9 @@ export function RouterDemo() {
         <Link href="/dyn-json" activeClass="active">
           Dyn Json
         </Link>
+        <Link href="/async-state-adv" activeClass="active">
+          Async state (advanced)
+        </Link>
         <Link href="/old-home">Redirect</Link>
         <Link href="/nope">Broken link</Link>
         <button onClick={() => navigate("/users/2/posts/7")}>
@@ -156,6 +160,7 @@ export function RouterDemo() {
               <JsonFormConsumer key="form2" />
             </div>
           ),
+          "/async-state-adv": AsyncAdvanced,
         }}
         fallback={() => <p>404 — page not found</p>}
       />
