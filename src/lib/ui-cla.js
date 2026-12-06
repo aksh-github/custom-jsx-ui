@@ -122,7 +122,11 @@ export function onCleanup(fn) {
     return;
   }
   if (activeOwner.disposed) {
-    fn();
+    try {
+      fn();
+    } catch (err) {
+      reportError(err);
+    }
     return;
   }
   activeOwner.cleanups.push(fn);
@@ -320,8 +324,10 @@ function collectRange(nodes) {
 }
 
 function removeNodes(nodes) {
-  for (const node of collectRange(nodes)) node.remove();
-  for (const node of nodes) node.remove();
+  const range = collectRange(nodes);
+  for (const node of range) node.remove();
+  // collectRange() may return a different array; sweep anything it did not cover
+  if (range !== nodes) for (const node of nodes) node.remove();
 }
 
 function mountReactiveChild(parent, fn) {
@@ -773,24 +779,36 @@ export function list(itemsState, keyFn, renderItem) {
     // and every new entry comes after the last reused one.
     const prevIndex = new Map(order.map((key, i) => [key, i]));
     const sources = new Array(nextKeys.length);
+    const created = [];
     let appendOnly = true;
     let firstNew = -1;
     let lastSource = -1;
-    for (let j = 0; j < nextKeys.length; j++) {
-      const key = nextKeys[j];
-      let entry = cache.get(key);
-      if (entry) {
-        const source = prevIndex.get(key) ?? -1;
-        if (firstNew !== -1 || source < lastSource) appendOnly = false;
-        lastSource = source;
-        sources[j] = source;
-        entry.index.val = j;
-      } else {
-        entry = createEntry(nextItems[j], j);
-        cache.set(key, entry);
-        sources[j] = -1;
-        if (firstNew === -1) firstNew = j;
+    try {
+      for (let j = 0; j < nextKeys.length; j++) {
+        const key = nextKeys[j];
+        let entry = cache.get(key);
+        if (entry) {
+          const source = prevIndex.get(key) ?? -1;
+          if (firstNew !== -1 || source < lastSource) appendOnly = false;
+          lastSource = source;
+          sources[j] = source;
+          entry.index.val = j;
+        } else {
+          entry = createEntry(nextItems[j], j);
+          cache.set(key, entry);
+          created.push(key);
+          sources[j] = -1;
+          if (firstNew === -1) firstNew = j;
+        }
       }
+    } catch (err) {
+      // renderItem threw: entries made earlier in this pass were never inserted. Left in
+      // the cache they would be treated as mounted and never shown, so drop them.
+      for (const key of created) {
+        cache.get(key)?.dispose();
+        cache.delete(key);
+      }
+      throw err;
     }
 
     // 3. Move only entries outside the longest already-ordered run
@@ -1002,8 +1020,6 @@ export function For({ each, by = (item) => item, fallback, children }) {
         (each === null ? "null" : typeof each),
     );
   }
-  // return list(source, by, renderItem);
-
   const rows = list(source, by, renderItem);
   if (fallback == null) return rows;
 
