@@ -1,4 +1,4 @@
-import { effect, onCleanup, state, untrack } from "@dom-lib";
+import { derived, effect, onCleanup, state, untrack } from "@dom-lib";
 
 function reportAsyncError(error) {
   if (typeof globalThis.reportError === "function")
@@ -6,56 +6,82 @@ function reportAsyncError(error) {
   else console.error(error);
 }
 
+const ABORTED = Symbol("aborted");
+
+const makeResult = (status, data, error, done, stale = false) => ({
+  status, // "pending" | "ready" | "error"
+  data,
+  error,
+  done, // false while a stream is still producing values
+  stale, // true while showing the previous request's data (keepPreviousData)
+});
+
 /**
  * Tracks a promise or AsyncIterable returned by loader.
  * loader runs reactively; reads of state inside it trigger a new request.
+ *
+ * Options:
+ *   initialValue      data while pending (and when a stream ends without yielding)
+ *   keepPreviousData  on re-run, keep showing the last ready data as
+ *                     { status: "ready", stale: true } until the new request
+ *                     produces its first value, instead of resetting to pending.
+ *
+ * Tracking note: only state read synchronously is tracked. For an async function
+ * that is everything before its first `await`; for an async generator, everything
+ * before its first `await` / `yield`. Read what you depend on up front.
+ *
+ * Call inside a component or createRoot(), otherwise the effect is never disposed.
  */
-export function asyncState(loader, { initialValue } = {}) {
+export function asyncState(
+  loader,
+  { initialValue, keepPreviousData = false } = {},
+) {
   if (typeof loader !== "function") {
     throw new TypeError("asyncState(): loader must be a function");
   }
 
-  const result = state({
-    status: "pending",
-    data: initialValue,
-    error: null,
-    done: false,
-  });
+  const result = state(makeResult("pending", initialValue, null, false));
   const revision = state(0);
+  let revisionCount = 0; // plain counter: refetch() never reads reactive state
   let generation = 0;
   let disposed = false;
+  let firstRun = true;
+  let hasData = false;
+  let lastData;
   let cancelActive = () => {};
+
+  const commit = (next) => {
+    if (next.status === "ready") {
+      hasData = true;
+      lastData = next.data;
+    }
+    result.val = next;
+  };
 
   const refetch = () => {
     if (disposed) return;
     generation++;
     cancelActive();
-    revision.val++;
+    revision.val = ++revisionCount;
   };
 
   effect(() => {
     revision.val;
     const requestId = ++generation;
     const controller = new AbortController();
+    const carry = keepPreviousData && hasData;
     let iterator;
     let finished = false;
     let cancelled = false;
-    let latestData = initialValue;
+    let yielded = false;
+    let latestData = carry ? lastData : initialValue;
 
     const isCurrent = () =>
       requestId === generation && !controller.signal.aborted;
-    const setResult = (next) => {
-      if (isCurrent()) result.val = next;
-    };
     const fail = (error) => {
       if (!isCurrent()) return;
       finished = true;
-      result.val = {
-        status: "error",
-        data: latestData,
-        error,
-        done: true,
-      };
+      commit(makeResult("error", latestData, error, true));
     };
     const cancel = () => {
       if (cancelled) return;
@@ -78,12 +104,15 @@ export function asyncState(loader, { initialValue } = {}) {
       if (cancelActive === cancel) cancelActive = () => {};
     });
 
-    result.val = {
-      status: "pending",
-      data: initialValue,
-      error: null,
-      done: false,
-    };
+    // The initial state is already pending; skip a redundant notification.
+    if (!firstRun) {
+      commit(
+        carry
+          ? makeResult("ready", lastData, null, false, true)
+          : makeResult("pending", initialValue, null, false),
+      );
+    }
+    firstRun = false;
 
     let source;
     try {
@@ -106,12 +135,7 @@ export function asyncState(loader, { initialValue } = {}) {
           if (!isCurrent()) return;
           finished = true;
           latestData = data;
-          result.val = {
-            status: "ready",
-            data,
-            error: null,
-            done: true,
-          };
+          commit(makeResult("ready", data, null, true));
         }, fail);
       } else {
         throw new TypeError(
@@ -123,28 +147,34 @@ export function asyncState(loader, { initialValue } = {}) {
     }
 
     async function consume() {
+      // Settles on abort so a next() stuck on a signal-ignoring source cannot
+      // keep this loop (and its closure) alive after cancel/refetch/unmount.
+      const aborted = new Promise((resolve) =>
+        controller.signal.addEventListener("abort", () => resolve(ABORTED), {
+          once: true,
+        }),
+      );
       try {
         while (isCurrent()) {
-          const item = await iterator.next();
-          if (!isCurrent()) return;
+          const item = await Promise.race([iterator.next(), aborted]);
+          if (item === ABORTED || !isCurrent()) return;
           if (item.done) {
             finished = true;
-            result.val = {
-              status: "ready",
-              data: latestData,
-              error: null,
-              done: true,
-            };
+            // A stream that ends without yielding is empty, not "the old data"
+            commit(
+              makeResult(
+                "ready",
+                yielded ? latestData : initialValue,
+                null,
+                true,
+              ),
+            );
             return;
           }
 
+          yielded = true;
           latestData = item.value;
-          setResult({
-            status: "ready",
-            data: latestData,
-            error: null,
-            done: false,
-          });
+          commit(makeResult("ready", latestData, null, false));
         }
       } catch (error) {
         fail(error);
@@ -164,27 +194,75 @@ export function asyncState(loader, { initialValue } = {}) {
   };
 }
 
-/** Renders an asyncState resource with pending, failed, and ready branches. */
+/**
+ * Renders an asyncState resource with pending, failed, and ready branches.
+ *
+ * Default: children(data, result) is re-run on every result change, so the subtree
+ * is rebuilt for each streamed value.
+ *
+ * stable: true: the subtree is built once per branch and kept across streamed values,
+ * refetches (with keepPreviousData) and stale -> fresh swaps, so DOM state, focus and
+ * scroll survive. children (and failed) then receive read-only signals instead of
+ * values, so read them with .val where it should stay reactive:
+ *   {(data, result) => <ul class={() => (result.val.stale ? "dim" : "")}>
+ *     <For each={data} by={(x) => x.id}>{(x) => <li>{x.name}</li>}</For>
+ *   </ul>}
+ */
 export function AsyncView({
   resource,
   pending = null,
   failed,
   children,
+  stable = false,
 }) {
   if (typeof children !== "function") {
     throw new TypeError("AsyncView: children must be a render function");
   }
 
-  return () => {
+  const renderFailed = (error, getResult) =>
+    typeof failed === "function"
+      ? untrack(() => failed(error, getResult))
+      : (failed ?? String(error?.message ?? error));
+
+  if (!stable) {
+    return () => {
+      const result = resource.val;
+      if (result.status === "pending") {
+        return typeof pending === "function" ? untrack(pending) : pending;
+      }
+      if (result.status === "error") {
+        return renderFailed(result.error, result);
+      }
+      return untrack(() => children(result.data, result));
+    };
+  }
+
+  // Only a change of branch rebuilds. An error result is its own key, so a new
+  // error replaces the old failed() view; ready results all share the "ready" key.
+  const branch = derived(() => {
     const result = resource.val;
-    if (result.status === "pending") {
+    return result.status === "error" ? result : result.status;
+  });
+  // Read-only signals, same shape as state(): read with .val inside reactive spots
+  const data = {
+    get val() {
+      return resource.val.data;
+    },
+  };
+  const current = {
+    get val() {
+      return resource.val;
+    },
+  };
+
+  return () => {
+    const key = branch.val;
+    if (key === "pending") {
       return typeof pending === "function" ? untrack(pending) : pending;
     }
-    if (result.status === "error") {
-      return typeof failed === "function"
-        ? untrack(() => failed(result.error, result))
-        : (failed ?? String(result.error?.message ?? result.error));
+    if (key === "ready") {
+      return untrack(() => children(data, current));
     }
-    return untrack(() => children(result.data, result));
+    return renderFailed(key.error, current);
   };
 }
