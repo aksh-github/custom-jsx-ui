@@ -10,7 +10,7 @@
 // SVG: SVG-only tags (<svg>, <path>, <linearGradient>...) are created in the SVG namespace
 // automatically, and React-style camelCase attributes (strokeWidth, xlinkHref) are accepted.
 // Tags shared with HTML (a, title, style, script) need xmlns={SVG_NS}.
-import { el, appendChild, untrack } from "./ui.js";
+import { el, appendChild, untrack } from "@dom-lib";
 
 export function Fragment(props) {
   const fragment = document.createDocumentFragment();

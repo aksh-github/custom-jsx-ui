@@ -41,7 +41,7 @@
 // Links emit relative paths and http(s)/mailto/tel/sms URLs only; other schemes (javascript:,
 // data:, ...) are dropped with a console warning. A relative href (`?page=2`, `{ query }`)
 // follows the current location.
-import { state, effect, untrack, appendChild, el, onCleanup } from "./ui-cla";
+import { state, effect, untrack, appendChild, el, onCleanup } from "@dom-lib";
 
 const config = { mode: "history", base: "" };
 
