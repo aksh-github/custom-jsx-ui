@@ -9,7 +9,9 @@ import {
 import { lazy } from "../lib/ui-cla.js";
 import { AsyncStateDemo } from "./AsyncStateDemo.jsx";
 import { AsyncAdvanced } from "./AsyncStateDemo2.jsx";
+import { DragDropDemo } from "./DragDrop.jsx";
 import { JsonFormConsumer } from "./dyn-json/JsonFormConsumer.jsx";
+import { TodoApp } from "./Todo.jsx";
 
 const LazyRoute = lazy(
   () =>
@@ -136,6 +138,8 @@ export function RouterDemo() {
         </Link>
         <Link href="/old-home">Redirect</Link>
         <Link href="/nope">Broken link</Link>
+        <Link href="/dnd">Drag Drop</Link>
+        <Link href="/todo">Todo</Link>
         <button onClick={() => navigate("/users/2/posts/7")}>
           Go to post 7
         </button>
@@ -161,6 +165,8 @@ export function RouterDemo() {
             </div>
           ),
           "/async-state-adv": AsyncAdvanced,
+          "/dnd": DragDropDemo,
+          "/todo": TodoApp,
         }}
         fallback={() => <p>404 — page not found</p>}
       />
