@@ -1,3 +1,5 @@
+import { isScriptUrl } from "./url-cla";
+
 // ==========================================
 // 1. AUTO-BATCHED REACTIVITY & OWNERSHIP ENGINE
 // ==========================================
@@ -6,7 +8,11 @@ let activeOwner = null;
 let isFlushScheduled = false;
 let isFlushing = false;
 const pendingEffects = new Set();
-const MAX_FLUSH_ITERATIONS = 100;
+// An effect/derived that re-runs more than this many times in one flush is treated as part of
+// an update loop and paused; everything else in the flush still runs.
+const MAX_RUNS_PER_FLUSH = 100;
+// Last-resort guard (e.g. a loop that keeps creating new effects, each under the limit)
+const MAX_FLUSH_BATCHES = 10000;
 
 function reportError(err) {
   if (typeof globalThis.reportError === "function") globalThis.reportError(err);
@@ -15,10 +21,29 @@ function reportError(err) {
 
 function createOwner(parent) {
   return {
-    cleanups: [],
+    // A Set so a child disposed early (e.g. an effect's own dispose()) can unregister itself
+    cleanups: new Set(),
     disposed: false,
     depth: parent ? parent.depth + 1 : 0,
+    // Used only to find an error handler (createRoot's onError); disposal does not follow it
+    parent: parent ?? null,
+    onError: null,
   };
+}
+
+// Passes err to the nearest live onError handler above `owner`. A handler that throws hands
+// its own error further up. Returns false when nobody handled it.
+function handleError(err, owner) {
+  for (let o = owner; o; o = o.parent) {
+    if (!o.onError || o.disposed) continue;
+    try {
+      untrack(() => o.onError(err));
+      return true;
+    } catch (next) {
+      err = next;
+    }
+  }
+  return false;
 }
 
 function disposeOwner(owner) {
@@ -26,17 +51,18 @@ function disposeOwner(owner) {
   owner.disposed = true;
   const prevEffect = activeEffect;
   activeEffect = null;
+  const cleanups = [...owner.cleanups];
+  owner.cleanups.clear();
   try {
     // Reverse order: things created last (children) are torn down first
-    for (let i = owner.cleanups.length - 1; i >= 0; i--) {
+    for (let i = cleanups.length - 1; i >= 0; i--) {
       try {
-        owner.cleanups[i]();
+        cleanups[i]();
       } catch (err) {
         reportError(err);
       }
     }
   } finally {
-    owner.cleanups.length = 0;
     activeEffect = prevEffect;
   }
 }
@@ -53,14 +79,15 @@ export function flushSync() {
   isFlushScheduled = false;
   if (isFlushing) return;
   isFlushing = true;
-  let iterations = 0;
+  const runCounts = new Map();
+  let batches = 0;
   try {
     while (pendingEffects.size > 0) {
-      if (++iterations > MAX_FLUSH_ITERATIONS) {
+      if (++batches > MAX_FLUSH_BATCHES) {
         pendingEffects.clear();
         reportError(
           new Error(
-            "flushSync: possible infinite update loop (an effect keeps writing state it depends on)",
+            "flushSync: update loop did not settle; remaining updates were dropped",
           ),
         );
         break;
@@ -69,6 +96,17 @@ export function flushSync() {
       const batch = [...pendingEffects].sort((a, b) => a.depth - b.depth);
       for (const runner of batch) {
         if (!pendingEffects.delete(runner) || runner.disposed) continue;
+        const runs = (runCounts.get(runner) ?? 0) + 1;
+        if (runs > MAX_RUNS_PER_FLUSH) {
+          // Paused for the rest of this flush (it stays subscribed, so a later change
+          // runs it again). Reported once; later re-queues in this flush are dropped.
+          if (runs === MAX_RUNS_PER_FLUSH + 1) {
+            runCounts.set(runner, runs);
+            reportLoop(runner);
+          }
+          continue;
+        }
+        runCounts.set(runner, runs);
         try {
           runner();
         } catch (err) {
@@ -79,6 +117,14 @@ export function flushSync() {
   } finally {
     isFlushing = false;
   }
+}
+
+function reportLoop(runner) {
+  const err = new Error(
+    `flushSync: an effect re-ran more than ${MAX_RUNS_PER_FLUSH} times in one update and was ` +
+      "paused. It, or an effect it triggers, keeps writing state that it reads.",
+  );
+  if (!handleError(err, runner.owner)) reportError(err);
 }
 
 export function untrack(fn) {
@@ -92,8 +138,15 @@ export function untrack(fn) {
 }
 
 // Detached scope: it is NOT disposed with its parent; call the provided dispose() yourself.
-export function createRoot(fn) {
+// `onError(err)` receives render errors from anywhere inside this root (effects, reactive
+// children, list rows, onMount, and an error thrown by fn itself), e.g. for logging. The part
+// that threw is left empty and the rest keeps working; a nested root's handler takes precedence.
+// Without a handler, errors are thrown to the creator / reported to the console as before.
+// A handler that throws passes its error to the next handler up.
+//   createRoot(() => app.append(<App />), { onError: (err) => logToServer(err) });
+export function createRoot(fn, { onError } = {}) {
   const owner = createOwner(activeOwner);
+  if (typeof onError === "function") owner.onError = onError;
   const dispose = () => disposeOwner(owner);
   const prevOwner = activeOwner;
   const prevEffect = activeEffect;
@@ -102,8 +155,34 @@ export function createRoot(fn) {
   try {
     return fn(dispose);
   } catch (err) {
+    // fn itself threw (e.g. the top component's body), so there is nothing usable to keep.
+    // Only this root's own handler applies: callers like list() rely on the throw otherwise.
+    const handled = owner.onError ? handleError(err, owner) : false;
     dispose();
-    throw err;
+    if (!handled) throw err;
+  } finally {
+    activeOwner = prevOwner;
+    activeEffect = prevEffect;
+  }
+}
+
+// The current owner, to be restored later with runWithOwner(). Capture it synchronously
+// in a component, then use it from event handlers, timers or promise callbacks.
+export function getOwner() {
+  return activeOwner;
+}
+
+// Runs fn with `owner` as the current owner (untracked), so effects, components and
+// onCleanup() created inside it are disposed together with that owner.
+//   const owner = getOwner();
+//   onClick={() => runWithOwner(owner, () => box.append(<Comp />))}
+export function runWithOwner(owner, fn) {
+  const prevOwner = activeOwner;
+  const prevEffect = activeEffect;
+  activeOwner = owner ?? null;
+  activeEffect = null;
+  try {
+    return fn();
   } finally {
     activeOwner = prevOwner;
     activeEffect = prevEffect;
@@ -116,7 +195,8 @@ export function onCleanup(fn) {
     if (!warnedNoOwner) {
       warnedNoOwner = true;
       console.warn(
-        "onCleanup/effect called outside createRoot(): this cleanup will never run.",
+        "onCleanup/effect called outside an owner (createRoot(), a component, or " +
+          "runWithOwner(getOwner(), ...) in async callbacks): this cleanup will never run.",
       );
     }
     return;
@@ -129,7 +209,7 @@ export function onCleanup(fn) {
     }
     return;
   }
-  activeOwner.cleanups.push(fn);
+  activeOwner.cleanups.add(fn);
 }
 
 function cleanupEffect(runner) {
@@ -155,6 +235,10 @@ export function effect(fn) {
     activeOwner = run.owner;
     try {
       fn();
+    } catch (err) {
+      // Deps read before the throw stay tracked, so fixing that state re-runs this effect.
+      // Unhandled errors keep the old behavior: thrown to the creator / reported by the flush.
+      if (!handleError(err, run.owner)) throw err;
     } finally {
       activeEffect = prevEffect;
       activeOwner = prevOwner;
@@ -171,6 +255,8 @@ export function effect(fn) {
     run.disposed = true;
     pendingEffects.delete(run);
     cleanupEffect(run);
+    // Stopped early: don't keep this effect alive in a long-lived parent's cleanups
+    parentOwner?.cleanups.delete(dispose);
   };
 
   onCleanup(dispose);
@@ -210,6 +296,7 @@ export function state(initialValue) {
 // While nothing observes it (no effect, directly or through other deriveds) a change only
 // marks it dirty: the next read recomputes, a flush does not.
 export function derived(fn) {
+  const parentOwner = activeOwner;
   let value;
   let dirty = true;
   let initialized = false;
@@ -251,8 +338,14 @@ export function derived(fn) {
     computing = true;
     for (const subSet of node.deps) subSet.delete(node);
     node.deps.clear();
+    // Like effect(): each computation gets its own owner, so effects/cleanups created inside
+    // fn are disposed on recompute instead of piling up on whichever owner happened to read it
+    if (node.owner) disposeOwner(node.owner);
+    node.owner = createOwner(parentOwner);
     const prevEffect = activeEffect;
+    const prevOwner = activeOwner;
     activeEffect = node;
+    activeOwner = node.owner;
     try {
       const next = fn();
       dirty = false;
@@ -268,6 +361,7 @@ export function derived(fn) {
       initialized = true;
     } finally {
       activeEffect = prevEffect;
+      activeOwner = prevOwner;
       computing = false;
     }
   }
@@ -277,6 +371,10 @@ export function derived(fn) {
     pendingEffects.delete(node);
     for (const subSet of node.deps) subSet.delete(node);
     node.deps.clear();
+    if (node.owner) {
+      disposeOwner(node.owner);
+      node.owner = null;
+    }
   });
 
   return {
@@ -330,6 +428,11 @@ function removeNodes(nodes) {
   if (range !== nodes) for (const node of nodes) node.remove();
 }
 
+function isTextValue(value) {
+  const type = typeof value;
+  return type === "string" || type === "number" || type === "bigint";
+}
+
 function mountReactiveChild(parent, fn) {
   // Two comment nodes bracket the content. Both stay put while the content between them
   // is swapped, so a node range captured earlier (collectRange) still spans everything,
@@ -344,16 +447,26 @@ function mountReactiveChild(parent, fn) {
 
   // effect() disposes everything created by the previous run before re-running
   effect(() => {
-    const value = fn();
-    const type = typeof value;
-    const isText = type === "string" || type === "number" || type === "bigint";
+    let value;
+    let nextNodes;
+    try {
+      value = fn();
+      if (!(isTextValue(value) && ownText)) nextNodes = toNodes(value);
+    } catch (err) {
+      // The previous content's bindings are already disposed: leaving it in place would show
+      // a UI that looks alive but no longer updates. Clear it, then let effect() route the error.
+      removeNodes(currentNodes);
+      currentNodes = [];
+      ownText = null;
+      throw err;
+    }
+    const isText = isTextValue(value);
     // Text nodes carry no bindings, so updating in place is safe and avoids DOM churn
     if (isText && ownText) {
       const text = String(value);
       if (ownText.data !== text) ownText.data = text;
       return;
     }
-    const nextNodes = toNodes(value);
     if (anchor.parentNode) {
       for (const node of nextNodes)
         warnIfWrongNamespace(anchor.parentNode, node);
@@ -606,8 +719,37 @@ function isStringBooleanAttr(name) {
   );
 }
 
+// Attributes the browser loads or navigates to. A javascript:/vbscript: URL in them runs
+// script, so a value like href={userInput} would be an XSS hole. Other schemes (http(s),
+// mailto, data: images, relative paths, ...) pass through untouched. The check itself
+// (isScriptUrl) lives in url-cla.js and is shared with the router's Link.
+const URL_ATTRS = new Set([
+  "href",
+  "xlink:href",
+  "src",
+  "action",
+  "formaction",
+  "data",
+  "poster",
+  "cite",
+  "background",
+]);
+
 function setAttr(element, key, val, prev) {
   const [attrNs, attrName] = resolveAttrName(element, key);
+
+  if (
+    val != null &&
+    typeof val !== "boolean" &&
+    URL_ATTRS.has(attrName.toLowerCase()) &&
+    isScriptUrl(val)
+  ) {
+    console.warn(
+      `<${element.localName} ${attrName}>: blocked script URL ${JSON.stringify(String(val))}. ` +
+        "Use an event handler instead.",
+    );
+    val = null;
+  }
 
   if (key === "style" && val && typeof val === "object") {
     if (prev && typeof prev === "object") {
@@ -660,7 +802,7 @@ export function onMount(fn) {
       const cleanup = fn();
       if (typeof cleanup === "function") onCleanup(cleanup);
     } catch (err) {
-      reportError(err);
+      if (!handleError(err, owner)) reportError(err);
     } finally {
       activeOwner = prevOwner;
       activeEffect = prevEffect;
@@ -777,38 +919,41 @@ export function list(itemsState, keyFn, renderItem) {
     // 2. Create missing entries and record each reused entry's previous position.
     // Also detect the append-only case: reused entries keep their relative order
     // and every new entry comes after the last reused one.
+    // A row whose renderItem throws is skipped (not cached, so the next update retries it);
+    // the others are still placed and the first error is rethrown at the end, so one bad item
+    // doesn't block every later update of the list.
     const prevIndex = new Map(order.map((key, i) => [key, i]));
-    const sources = new Array(nextKeys.length);
-    const created = [];
+    const placedKeys = [];
+    const sources = [];
     let appendOnly = true;
     let firstNew = -1;
     let lastSource = -1;
-    try {
-      for (let j = 0; j < nextKeys.length; j++) {
-        const key = nextKeys[j];
-        let entry = cache.get(key);
-        if (entry) {
-          const source = prevIndex.get(key) ?? -1;
-          if (firstNew !== -1 || source < lastSource) appendOnly = false;
-          lastSource = source;
-          sources[j] = source;
-          entry.index.val = j;
-        } else {
+    let failed = false;
+    let renderError;
+    for (let j = 0; j < nextKeys.length; j++) {
+      const key = nextKeys[j];
+      let entry = cache.get(key);
+      if (entry) {
+        const source = prevIndex.get(key) ?? -1;
+        if (firstNew !== -1 || source < lastSource) appendOnly = false;
+        lastSource = source;
+        sources.push(source);
+        entry.index.val = j;
+      } else {
+        try {
           entry = createEntry(nextItems[j], j);
-          cache.set(key, entry);
-          created.push(key);
-          sources[j] = -1;
-          if (firstNew === -1) firstNew = j;
+        } catch (err) {
+          if (!failed) {
+            failed = true;
+            renderError = err;
+          }
+          continue;
         }
+        cache.set(key, entry);
+        sources.push(-1);
+        if (firstNew === -1) firstNew = placedKeys.length;
       }
-    } catch (err) {
-      // renderItem threw: entries made earlier in this pass were never inserted. Left in
-      // the cache they would be treated as mounted and never shown, so drop them.
-      for (const key of created) {
-        cache.get(key)?.dispose();
-        cache.delete(key);
-      }
-      throw err;
+      placedKeys.push(key);
     }
 
     // 3. Move only entries outside the longest already-ordered run
@@ -821,32 +966,31 @@ export function list(itemsState, keyFn, renderItem) {
     }
     const parent = end.parentNode;
 
-    // Fast path: existing rows are already in place, insert all new rows in one operation
     if (appendOnly) {
+      // Fast path: existing rows are already in place, insert all new rows in one operation
       if (firstNew !== -1) {
         const batch = document.createDocumentFragment();
-        for (let j = firstNew; j < nextKeys.length; j++) {
-          batch.append(...collectRange(cache.get(nextKeys[j]).nodes));
+        for (let p = firstNew; p < placedKeys.length; p++) {
+          batch.append(...collectRange(cache.get(placedKeys[p]).nodes));
         }
         parent.insertBefore(batch, end);
       }
-      order = nextKeys;
-      return;
-    }
-
-    const stable = longestIncreasingSubsequence(sources);
-    let ref = end;
-    for (let j = nextKeys.length - 1; j >= 0; j--) {
-      const entry = cache.get(nextKeys[j]);
-      const nodes = collectRange(entry.nodes);
-      if (nodes.length === 0) continue;
-      if (!stable.has(j)) {
-        for (const node of nodes) parent.insertBefore(node, ref);
+    } else {
+      const stable = longestIncreasingSubsequence(sources);
+      let ref = end;
+      for (let p = placedKeys.length - 1; p >= 0; p--) {
+        const entry = cache.get(placedKeys[p]);
+        const nodes = collectRange(entry.nodes);
+        if (nodes.length === 0) continue;
+        if (!stable.has(p)) {
+          for (const node of nodes) parent.insertBefore(node, ref);
+        }
+        ref = nodes[0];
       }
-      ref = nodes[0];
     }
 
-    order = nextKeys;
+    order = placedKeys;
+    if (failed) throw renderError;
   };
 
   effect(() => {

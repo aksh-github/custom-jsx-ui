@@ -41,7 +41,8 @@
 // Links emit relative paths and http(s)/mailto/tel/sms URLs only; other schemes (javascript:,
 // data:, ...) are dropped with a console warning. A relative href (`?page=2`, `{ query }`)
 // follows the current location.
-import { state, effect, untrack, appendChild, el, onCleanup } from "@dom-lib";
+import { state, effect, untrack, appendChild, el, onCleanup } from "./ui-cla";
+import { normalizeUrl, urlScheme, isScriptUrl } from "./url-cla";
 
 const config = { mode: "history", base: "" };
 
@@ -513,15 +514,16 @@ export function Routes({ routes, fallback = null, base = "" }) {
 const SAFE_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:", "sms:"]);
 
 // "internal": a router target. "external": a URL the browser should follow. "unsafe": a scheme we
-// refuse to emit (javascript:, data:, vbscript:, ...). Whitespace and control characters are
-// ignored the way browsers ignore them inside a scheme ("java\tscript:").
+// refuse to emit. URL parsing and the script-URL check come from url-cla.js, the same code el()
+// uses for every href/src; Link is stricter on top of that and also refuses any scheme outside
+// SAFE_SCHEMES (data:, ftp:, app schemes, ...).
 function classify(to) {
   if (typeof to !== "string") return "internal";
-  const compact = to.replace(/[\u0000-\u0020]/g, "").replace(/\\/g, "/");
-  if (compact.startsWith("//")) return "external";
-  const scheme = /^[a-z][a-z\d+.-]*:/i.exec(compact);
+  if (normalizeUrl(to).startsWith("//")) return "external";
+  const scheme = urlScheme(to);
   if (!scheme) return "internal";
-  return SAFE_SCHEMES.has(scheme[0].toLowerCase()) ? "external" : "unsafe";
+  if (isScriptUrl(to)) return "unsafe";
+  return SAFE_SCHEMES.has(scheme) ? "external" : "unsafe";
 }
 
 const isExternal = (to) => classify(to) !== "internal";
