@@ -67,6 +67,7 @@ function PostsPage() {
 // 2. Detail view with an error branch. User 999 is a 404 on JSONPlaceholder.
 //    A new error replaces the failed view, and Retry refetches the same id.
 // ---------------------------------------------------------------------------
+
 function UserCard() {
   const id = state(1);
   const user = asyncState(
@@ -91,7 +92,7 @@ function UserCard() {
         pending="Loading user…"
         failed={(err) => (
           <p>
-            Failed ({err.message}){" "}
+            Failed ({err.val.message}){" "}
             <button onClick={() => user.refetch()}>Retry</button>
           </p>
         )}

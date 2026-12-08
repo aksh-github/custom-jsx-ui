@@ -16,6 +16,13 @@ const makeResult = (status, data, error, done, stale = false) => ({
   stale, // true while showing the previous request's data (keepPreviousData)
 });
 
+const sameResult = (a, b) =>
+  a.status === b.status &&
+  a.done === b.done &&
+  a.stale === b.stale &&
+  Object.is(a.data, b.data) &&
+  Object.is(a.error, b.error);
+
 /**
  * Tracks a promise or AsyncIterable returned by loader.
  * loader runs reactively; reads of state inside it trigger a new request.
@@ -40,7 +47,8 @@ export function asyncState(
     throw new TypeError("asyncState(): loader must be a function");
   }
 
-  const result = state(makeResult("pending", initialValue, null, false));
+  let current = makeResult("pending", initialValue, null, false);
+  const result = state(current);
   const revision = state(0);
   let revisionCount = 0; // plain counter: refetch() never reads reactive state
   let generation = 0;
@@ -55,6 +63,7 @@ export function asyncState(
       hasData = true;
       lastData = next.data;
     }
+    current = next;
     result.val = next;
   };
 
@@ -104,13 +113,14 @@ export function asyncState(
       if (cancelActive === cancel) cancelActive = () => {};
     });
 
-    // The initial state is already pending; skip a redundant notification.
+    // The initial state is already pending; skip a redundant notification. The same
+    // goes for a re-run while the previous request is still pending/stale: a new
+    // object would rebuild the pending view for nothing.
     if (!firstRun) {
-      commit(
-        carry
-          ? makeResult("ready", lastData, null, false, true)
-          : makeResult("pending", initialValue, null, false),
-      );
+      const next = carry
+        ? makeResult("ready", lastData, null, false, true)
+        : makeResult("pending", initialValue, null, false);
+      if (!sameResult(current, next)) commit(next);
     }
     firstRun = false;
 
@@ -135,7 +145,11 @@ export function asyncState(
           if (!isCurrent()) return;
           finished = true;
           latestData = data;
-          commit(makeResult("ready", data, null, true));
+          try {
+            commit(makeResult("ready", data, null, true));
+          } catch (error) {
+            reportAsyncError(error);
+          }
         }, fail);
       } else {
         throw new TypeError(
@@ -200,13 +214,20 @@ export function asyncState(
  * Default: children(data, result) is re-run on every result change, so the subtree
  * is rebuilt for each streamed value.
  *
+ * Arguments by mode (the rule: stable => signals, otherwise plain values):
+ *   default : children(data, result)   failed(error, result)         plain values
+ *   stable  : children(data, result)   failed(error, result)         read-only signals
+ *
  * stable: true: the subtree is built once per branch and kept across streamed values,
  * refetches (with keepPreviousData) and stale -> fresh swaps, so DOM state, focus and
- * scroll survive. children (and failed) then receive read-only signals instead of
+ * scroll survive. children and failed then receive read-only signals instead of
  * values, so read them with .val where it should stay reactive:
  *   {(data, result) => <ul class={() => (result.val.stale ? "dim" : "")}>
  *     <For each={data} by={(x) => x.id}>{(x) => <li>{x.name}</li>}</For>
  *   </ul>}
+ *
+ * pending / failed: prefer a function. A plain Node can only be in one place, so a
+ * Node shared by two AsyncViews is shown by whichever mounted it last.
  */
 export function AsyncView({
   resource,
@@ -254,6 +275,12 @@ export function AsyncView({
       return resource.val;
     },
   };
+  // A failed view is rebuilt for every new error, so its error signal never changes
+  const errorSignal = (error) => ({
+    get val() {
+      return error;
+    },
+  });
 
   return () => {
     const key = branch.val;
@@ -263,6 +290,6 @@ export function AsyncView({
     if (key === "ready") {
       return untrack(() => children(data, current));
     }
-    return renderFailed(key.error, current);
+    return renderFailed(errorSignal(key.error), current);
   };
 }
