@@ -41,7 +41,15 @@
 // Links emit relative paths and http(s)/mailto/tel/sms URLs only; other schemes (javascript:,
 // data:, ...) are dropped with a console warning. A relative href (`?page=2`, `{ query }`)
 // follows the current location.
-import { state, effect, untrack, appendChild, el, onCleanup } from "./ui-cla";
+import {
+  state,
+  effect,
+  untrack,
+  appendChild,
+  el,
+  onCleanup,
+  getOwner,
+} from "./ui-cla";
 import { normalizeUrl, urlScheme, isScriptUrl } from "./url-cla";
 
 const config = { mode: "history", base: "" };
@@ -98,6 +106,7 @@ const location = state(readLocation());
 // Mounted <Routes> instances in mount order. `parent` is set only for a nested <Routes base="...">
 // (which inherits the parent route's params); sibling <Routes> are independent.
 const routeLevels = state([]);
+const routeOwnerLevels = new WeakMap();
 const NO_PARAMS = Object.freeze({});
 // Redirects followed in a row (any <Routes>); reset by the first location that does not redirect
 const MAX_REDIRECTS = 10;
@@ -106,6 +115,14 @@ let paramsMemo = { sources: [], value: NO_PARAMS };
 // The level whose route component is rendering right now, so a <Routes> created synchronously
 // inside it knows its real parent
 let renderingLevel = null;
+
+function getOwnerRouteLevel() {
+  for (let owner = getOwner(); owner; owner = owner.parent) {
+    const level = routeOwnerLevels.get(owner);
+    if (level) return level;
+  }
+  return null;
+}
 
 // router.params: the union of every mounted level's params. For nested levels the inner set
 // already contains the outer one, so this is simply the innermost set. The result keeps its
@@ -412,10 +429,10 @@ export function Routes({ routes, fallback = null, base = "" }) {
   const compiled = normalizeRoutes(routes);
   const prefix = normalizeBase(base);
   const levels = untrack(() => routeLevels.val);
-  // Only a nested <Routes base="..."> inherits params. Its parent is the level whose route
-  // component is rendering right now, or else the most recently mounted one (e.g. a lazy parent)
+  // Only a nested <Routes base="..."> inherits params. Resolve its parent from the synchronous
+  // render context or the current owner tree (which also works after a lazy route resolves).
   const parent = prefix
-    ? (renderingLevel ?? levels[levels.length - 1] ?? null)
+    ? (renderingLevel ?? getOwnerRouteLevel() ?? levels[levels.length - 1] ?? null)
     : null;
   const outerParams = parent ? untrack(() => parent.params.val) : NO_PARAMS;
   const level = { params: state(outerParams), parent };
@@ -492,6 +509,8 @@ export function Routes({ routes, fallback = null, base = "" }) {
     return untrack(() => {
       if (match?.route.component) {
         const prev = renderingLevel;
+        const owner = getOwner();
+        if (owner) routeOwnerLevels.set(owner, level);
         renderingLevel = level;
         try {
           return match.route.component({ params: match.params });
