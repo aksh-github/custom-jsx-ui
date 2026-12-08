@@ -24,9 +24,7 @@ export const JsonFormConsumer = (props = {}) => {
           ...currentUiJson.form,
           children: currentUiJson.form.children
             .filter((field) => field.name === "selectUsecase")
-            .concat(
-              currentUiJson.more[currentValue.value]?.children || [],
-            ),
+            .concat(currentUiJson.more[currentValue.value]?.children || []),
         },
       };
     } else {
