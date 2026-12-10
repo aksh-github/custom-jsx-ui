@@ -27,29 +27,30 @@ if (isProd) {
 const prodTemplate = isProd
   ? fs.readFileSync(path.join(root, "dist/client/index.html"), "utf8")
   : "";
-const prodRender = isProd
-  ? (await import("./dist/server/entry-server.js")).render
-  : null;
+const prodEntry = isProd ? await import("./dist/server/entry-server.js") : null;
 
 app.use(async (req, res) => {
   const url = req.originalUrl;
   try {
-    let template, render;
+    let template, entry;
     if (isProd) {
       template = prodTemplate;
-      render = prodRender;
+      entry = prodEntry;
     } else {
       template = await vite.transformIndexHtml(
         url,
         fs.readFileSync(path.join(root, "index.html"), "utf8"),
       );
-      render = (await vite.ssrLoadModule("/src/server/entry-server.jsx"))
-        .render;
+      entry = await vite.ssrLoadModule("/src/server/entry-server.jsx");
     }
-    // Data for the page, readable with getSSRData() on the server and the client
-    const { html, redirect, status, dataScript } = render(url, {
-      renderedAt: "build",
-    });
+    // Fetch what the page needs before rendering (rendering itself is synchronous). `data` is
+    // passed to render(), read in components with getSSRData(), and sent to the browser in the page,
+    // so hydration starts from the same values. Keep it JSON-safe and free of secrets.
+    const data = {
+      ...(await entry.load(url)),
+      renderedAt: new Date().toISOString(),
+    };
+    const { html, redirect, status, dataScript } = entry.render(url, data);
     if (redirect) return res.redirect(302, redirect);
     res
       .status(status)

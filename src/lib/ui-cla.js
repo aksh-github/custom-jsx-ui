@@ -1406,7 +1406,7 @@ export function serializeSSRData(data) {
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
-  return `<script>window.__SSR_DATA__=${json}</script>`;
+  return `<script id="server-data">window.__SSR_DATA__=${json}</script>`;
 }
 
 // One server pass into `container`. Returns the root's dispose function.
