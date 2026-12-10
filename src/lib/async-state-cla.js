@@ -1,4 +1,4 @@
-import { derived, effect, onCleanup, state, untrack } from "@dom-lib";
+import { derived, effect, isServer, onCleanup, state, untrack } from "@dom-lib";
 
 function reportAsyncError(error) {
   if (typeof globalThis.reportError === "function")
@@ -45,6 +45,18 @@ export function asyncState(
 ) {
   if (typeof loader !== "function") {
     throw new TypeError("asyncState(): loader must be a function");
+  }
+
+  // Data loading happens on the client, after hydration. The server (and the hydration pass,
+  // which must match it) only ever sees the pending state: the loader does not run.
+  if (isServer()) {
+    const pending = makeResult("pending", initialValue, null, false);
+    return {
+      get val() {
+        return pending;
+      },
+      refetch() {},
+    };
   }
 
   let current = makeResult("pending", initialValue, null, false);

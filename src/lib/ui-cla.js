@@ -392,6 +392,24 @@ export function derived(fn) {
 // ==========================================
 // 2. DOM BUILDER & DYNAMIC SWAPPING
 // ==========================================
+// ---------- SSR / hydration state (see section 5) ----------
+// null during normal client rendering. While a server pass or a hydration pass runs (always
+// synchronously) it holds that pass's state. Elements and reactive regions take ids from one
+// counter, in creation order. The server writes them into the markup (data-hk attributes and
+// <!--[id--> <!--]id--> comments) and hydration claims the same nodes by id, so both sides only
+// have to run the same code in the same order.
+let hk = null;
+const HK_ATTR = "data-hk";
+
+// True while the server renders. Skip browser-only work (and data loading, which is done on the
+// client after hydration) behind it.
+export const isServer = () => hk !== null && hk.mode === "ssr";
+const isHydrating = () => hk !== null && hk.mode === "hydrate";
+
+function listen(element, name, fn) {
+  if (!isServer()) element.addEventListener(name, fn);
+}
+
 function toNodes(value) {
   if (value == null || value === false || value === true) return [];
   // A function nested inside a result is reactive, same as when passed to appendChild().
@@ -433,13 +451,46 @@ function isTextValue(value) {
   return type === "string" || type === "number" || type === "bigint";
 }
 
+// Nodes strictly between two sibling markers
+function nodesBetween(start, end) {
+  const out = [];
+  let n = start.nextSibling;
+  while (n && n !== end) {
+    out.push(n);
+    n = n.nextSibling;
+  }
+  if (!n && hk) hk.mismatch = true;
+  return out;
+}
+
+// Creates (or, in hydration, claims) the two comments that bracket a reactive region.
+function createMarkers(parent) {
+  if (hk === null) {
+    const anchor = document.createComment("");
+    const end = document.createComment("");
+    parent.append(anchor, end);
+    return { anchor, end, adopted: false };
+  }
+  const id = hk.id++;
+  if (isHydrating()) {
+    const anchor = hk.index.get("[" + id);
+    const end = hk.index.get("]" + id);
+    if (anchor && end) return { anchor, end, adopted: true };
+    hk.mismatch = true;
+  }
+  const anchor = document.createComment("[" + id);
+  const end = document.createComment("]" + id);
+  // Hydration never changes the existing DOM structure
+  if (!isHydrating()) parent.append(anchor, end);
+  return { anchor, end, adopted: false };
+}
+
 function mountReactiveChild(parent, fn) {
   // Two comment nodes bracket the content. Both stay put while the content between them
   // is swapped, so a node range captured earlier (collectRange) still spans everything,
   // even when this binding is the first or last thing in a multi-root fragment.
-  const anchor = document.createComment("");
-  const end = document.createComment("");
-  parent.append(anchor, end);
+  const { anchor, end, adopted } = createMarkers(parent);
+  let adopting = adopted;
 
   let currentNodes = [];
   // Text node we created for a primitive result; never reuse user-supplied nodes
@@ -461,6 +512,28 @@ function mountReactiveChild(parent, fn) {
       throw err;
     }
     const isText = isTextValue(value);
+
+    if (adopting) {
+      // The server already rendered this region. toNodes() above still ran for its side
+      // effects (nested bindings take ids in the same order as on the server); the nodes
+      // themselves come from the DOM.
+      adopting = false;
+      currentNodes = nodesBetween(anchor, end);
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
+      if (isText) {
+        const text = String(value);
+        const only =
+          currentNodes.length === 1 && currentNodes[0].nodeType === 3
+            ? currentNodes[0]
+            : null;
+        if (only) {
+          if (only.data !== text) only.data = text;
+          ownText = only;
+        } else if (text !== "" || currentNodes.length) hk.mismatch = true;
+      }
+      return;
+    }
+
     // Text nodes carry no bindings, so updating in place is safe and avoids DOM churn
     if (isText && ownText) {
       const text = String(value);
@@ -514,9 +587,16 @@ export function appendChild(parent, child) {
   } else if (Array.isArray(child)) {
     for (const c of child) appendChild(parent, c);
   } else if (child instanceof Node) {
+    if (isHydrating()) {
+      // Claimed nodes are already in place. An element with no parent was not in the markup.
+      if (child.nodeType === 1 && !child.parentNode) hk.mismatch = true;
+      return;
+    }
     warnIfWrongNamespace(parent, child);
     parent.append(child);
   } else {
+    // Static text is already in the markup during hydration
+    if (isHydrating()) return;
     parent.append(document.createTextNode(String(child)));
   }
 }
@@ -626,7 +706,7 @@ function bindAttr(element, key, val, handled) {
     if (!handled.has(evt)) continue;
     // Registered after the user's handlers (they are attached first), so state is current.
     // The effect alone can't do this: a rejected edit leaves state unchanged, so it never re-runs.
-    element.addEventListener(evt, (e) => {
+    listen(element, evt, (e) => {
       // Rewriting the value mid-composition would break IME input; an unparseable number
       // reads as "" and would be erased
       if (e.isComposing || element.validity?.badInput) return;
@@ -649,10 +729,19 @@ function bindAttr(element, key, val, handled) {
 export function el(tag, props) {
   const { children, ref, key: _key, xmlns, ...attrs } = props ?? {};
 
-  let element;
-  if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
-  else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
-  else element = document.createElement(tag);
+  // Taken at the same point on the server and in hydration, so both number elements alike
+  const hid = hk ? hk.id++ : -1;
+  let element = null;
+  if (isHydrating()) {
+    element = claimElement(hid, tag);
+    if (!element) hk.mismatch = true;
+  }
+  if (!element) {
+    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
+    else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
+    else element = document.createElement(tag);
+  }
+  if (isServer()) element.setAttribute(HK_ATTR, String(hid));
 
   // Property-backed keys (value, checked, ...) are applied after children are appended:
   // <select value> needs its <option>s to exist, and <input type="range" value> needs
@@ -663,9 +752,9 @@ export function el(tag, props) {
     if (typeof val === "function" && isEventKey(key)) {
       const evt = key.slice(2).toLowerCase();
       const name = EVENT_ALIASES[evt] ?? evt;
-      element.addEventListener(name, val);
+      listen(element, name, val);
       handled.add(name);
-    } else if (PROPERTY_KEYS.has(key) && key in element) {
+    } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
       deferred.push(key, val);
     } else {
       bindAttr(element, key, val);
@@ -678,8 +767,11 @@ export function el(tag, props) {
     bindAttr(element, deferred[i], deferred[i + 1], handled);
   }
 
-  if (typeof ref === "function") ref(element);
-  else if (ref && typeof ref === "object") ref.current = element;
+  // Refs are DOM access, so they do not run on the server
+  if (!isServer()) {
+    if (typeof ref === "function") ref(element);
+    else if (ref && typeof ref === "object") ref.current = element;
+  }
   return element;
 }
 
@@ -735,6 +827,27 @@ const URL_ATTRS = new Set([
   "background",
 ]);
 
+// The server has no live properties, so property-backed keys become their markup form
+function setServerProperty(element, key, val) {
+  if (key === "value" || key === "defaultValue") {
+    const text = val == null ? "" : String(val);
+    if (element.localName === "textarea") element.textContent = text;
+    else if (element.localName === "select") {
+      for (const option of element.querySelectorAll("option")) {
+        const v = option.hasAttribute("value")
+          ? option.getAttribute("value")
+          : option.textContent;
+        if (v === text) option.setAttribute("selected", "");
+        else option.removeAttribute("selected");
+      }
+    } else element.setAttribute("value", text);
+  } else if (key !== "indeterminate") {
+    const name = key === "defaultChecked" ? "checked" : key;
+    if (val) element.setAttribute(name, "");
+    else element.removeAttribute(name);
+  }
+}
+
 function setAttr(element, key, val, prev) {
   const [attrNs, attrName] = resolveAttrName(element, key);
 
@@ -762,8 +875,9 @@ function setAttr(element, key, val, prev) {
     for (const [name, value] of Object.entries(val)) {
       setStyleProp(element.style, name, value);
     }
-  } else if (PROPERTY_KEYS.has(key) && key in element) {
-    if (key === "value" || key === "defaultValue") element[key] = val ?? "";
+  } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
+    if (isServer()) setServerProperty(element, key, val);
+    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
     else element[key] = !!val;
   } else if (
     typeof val === "boolean" &&
@@ -782,6 +896,8 @@ function setAttr(element, key, val, prev) {
 }
 
 export function onMount(fn) {
+  // Client only: server rendering never runs it
+  if (isServer()) return;
   const owner = activeOwner;
   let cancelled = false;
 
@@ -844,18 +960,64 @@ function longestIncreasingSubsequence(arr) {
 // renderItem(item, index) — `index` is a reactive accessor: call index() to read it.
 // An entry is re-rendered when the item object for its key changes identity.
 export function list(itemsState, keyFn, renderItem) {
-  const start = document.createComment("list");
-  const end = document.createComment("/list");
   const fragment = document.createDocumentFragment();
-  fragment.append(start, end);
+  let start, end;
+  let adopting = false;
+  if (hk === null) {
+    start = document.createComment("list");
+    end = document.createComment("/list");
+  } else {
+    const id = hk.id++;
+    if (isHydrating()) {
+      start = hk.index.get("[" + id);
+      end = hk.index.get("]" + id);
+      adopting = !!(start && end);
+      if (!adopting) hk.mismatch = true;
+    }
+    if (!adopting) {
+      start = document.createComment("[" + id);
+      end = document.createComment("]" + id);
+    }
+  }
+  if (!isHydrating()) fragment.append(start, end);
 
   const cache = new Map();
   let order = [];
 
   const createEntry = (item, i) => {
     const index = state(i);
+    // A row that returns one element directly needs no markers: the element is its own
+    // boundary. Any other row (text, fragment, array, null) is bracketed by markers in server
+    // output so hydration can tell rows apart. The id is taken either way so both sides number
+    // identically.
+    const rid = hk ? hk.id++ : -1;
+    const isSingleElement = (r) => r instanceof Node && r.nodeType === 1;
     return createRoot((dispose) => {
-      const nodes = toNodes(renderItem(item, () => index.val));
+      let nodes;
+      if (isHydrating()) {
+        const result = renderItem(item, () => index.val); // claims the row's nodes
+        if (isSingleElement(result)) {
+          if (!result.parentNode) hk.mismatch = true;
+          nodes = [result];
+        } else {
+          const rs = hk.index.get("[" + rid);
+          const re = hk.index.get("]" + rid);
+          if (rs && re) nodes = [rs, re];
+          else {
+            hk.mismatch = true;
+            nodes = [];
+          }
+        }
+      } else if (isServer()) {
+        const result = renderItem(item, () => index.val);
+        nodes = isSingleElement(result)
+          ? [result]
+          : [
+              document.createComment("[" + rid),
+              ...toNodes(result),
+              document.createComment("]" + rid),
+            ];
+      } else nodes = toNodes(renderItem(item, () => index.val));
       return { item, index, dispose, nodes };
     });
   };
@@ -954,6 +1116,14 @@ export function list(itemsState, keyFn, renderItem) {
         if (firstNew === -1) firstNew = placedKeys.length;
       }
       placedKeys.push(key);
+    }
+
+    // Hydration: the rows are already in the document, in order
+    if (adopting) {
+      adopting = false;
+      order = placedKeys;
+      if (failed) throw renderError;
+      return;
     }
 
     // 3. Move only entries outside the longest already-ordered run
@@ -1060,7 +1230,9 @@ export function lazy(loader, options = {}) {
   };
 
   function LazyComponent(props) {
-    if (Component) {
+    // Server rendering and hydration both show the loading state; the component is loaded on
+    // the client after hydration (never on the server), so the two sides always agree.
+    if (Component && hk === null) {
       const C = Component;
       return untrack(() => C(props));
     }
@@ -1121,7 +1293,7 @@ export function lazy(loader, options = {}) {
       clearTimeout(timer);
     });
 
-    begin();
+    if (!isServer()) begin();
     return fragment;
   }
 
@@ -1184,4 +1356,104 @@ export function For({ each, by = (item) => item, fallback, children }) {
       : null,
   );
   return fragment;
+}
+
+// ==========================================
+// 5. SERVER RENDERING & HYDRATION
+// ==========================================
+// Server: ui-server-cla.js runs ssrPass() against a server DOM and serializes the result.
+// Client: hydrate() runs the same render function against the server's markup. Elements and
+// markers are claimed by id instead of created, so existing nodes are kept and only listeners,
+// refs and reactive bindings are attached. Passes are synchronous. lazy() components and
+// asyncState() are not resolved on the server: both render their loading state there and
+// during hydration, then load on the client.
+const ssrHooks = [];
+
+// Called with the request context at the start of every server pass (the router uses it to
+// set the location).
+export function onSSRPass(fn) {
+  ssrHooks.push(fn);
+}
+
+// The context of the server pass in progress ({ url, data, redirect, status }), else null.
+export function getSSRContext() {
+  return hk?.ctx ?? null;
+}
+
+// Data the server passed to renderToString({ data }); on the client, what serializeSSRData
+// put on window.
+export function getSSRData() {
+  return hk?.ctx ? hk.ctx.data : globalThis.__SSR_DATA__;
+}
+
+// <script> tag carrying `data` to the client; safe to place in HTML.
+export function serializeSSRData(data) {
+  const json = JSON.stringify(data ?? null)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  return `<script>window.__SSR_DATA__=${json}</script>`;
+}
+
+// One server pass into `container`. Returns the root's dispose function.
+export function ssrPass(container, render, ctx) {
+  hk = { mode: "ssr", id: 0, mismatch: false, ctx };
+  try {
+    for (const hook of ssrHooks) hook(ctx);
+    return createRoot((dispose) => {
+      appendChild(container, render());
+      return dispose;
+    });
+  } finally {
+    hk = null;
+  }
+}
+
+function collectIndex(root) {
+  const index = new Map();
+  const walker = document.createTreeWalker(root, 1 | 128); // elements and comments
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === 1) {
+      const id = n.getAttribute(HK_ATTR);
+      if (id !== null) index.set(id, n);
+    } else if (/^[[\]]\d+$/.test(n.data)) index.set(n.data, n);
+  }
+  return index;
+}
+
+function claimElement(id, tag) {
+  const node = hk.index.get(String(id));
+  if (!node || node.nodeType !== 1 || node.localName.toLowerCase() !== tag.toLowerCase()) {
+    return null;
+  }
+  node.removeAttribute(HK_ATTR);
+  return node;
+}
+
+// Attaches the app to markup produced by the server and returns a dispose function. Options
+// are createRoot's (onError). If the markup does not match what render() produces, the
+// container is cleared and the app is rendered from scratch, with a console warning.
+export function hydrate(container, render, options) {
+  hk = { mode: "hydrate", id: 0, index: collectIndex(container), mismatch: false };
+  const pass = hk;
+  let dispose;
+  try {
+    dispose = createRoot((d) => {
+      appendChild(container, render());
+      return d;
+    }, options);
+  } finally {
+    hk = null;
+  }
+  if (!pass.mismatch) return dispose;
+
+  console.warn(
+    "hydrate(): the server markup does not match what the app renders; rendering from scratch.",
+  );
+  dispose();
+  container.textContent = "";
+  return createRoot((d) => {
+    appendChild(container, render());
+    return d;
+  }, options);
 }

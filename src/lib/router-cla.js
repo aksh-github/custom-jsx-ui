@@ -49,6 +49,8 @@ import {
   el,
   onCleanup,
   getOwner,
+  onSSRPass,
+  getSSRContext,
 } from "./ui-cla";
 import { normalizeUrl, urlScheme, isScriptUrl } from "./url-cla";
 
@@ -145,6 +147,21 @@ const readParams = () => {
   paramsMemo = { sources, value };
   return value;
 };
+
+// Server rendering: every pass starts at the request URL. Use "history" mode; a server never
+// sees the #hash. A redirect during the pass (a route's `redirect`, or navigate()) is recorded
+// in the context instead of touching history: renderToString() returns it as `redirect`.
+onSSRPass((ctx) => {
+  const url = new URL(ctx.url ?? "/", "http://router.local");
+  const rel = stripBase(url.pathname, config.base);
+  location.val = {
+    path: normalizePath(rel ?? url.pathname),
+    search: url.search,
+    hash: "",
+    state: null,
+    outside: rel === null,
+  };
+});
 
 function syncFromBrowser() {
   const next = readLocation();
@@ -257,6 +274,16 @@ export function navigate(
 ) {
   const kind = classify(to);
   if (kind === "unsafe") throw unsafeUrlError("navigate", to);
+  const ssr = getSSRContext();
+  if (ssr) {
+    if (kind === "external") ssr.redirect ??= to;
+    else {
+      const target = resolve(to);
+      ssr.redirect ??= toHref(target);
+      location.val = { ...target, state: null };
+    }
+    return;
+  }
   if (kind === "external") {
     // Not a router location: let the browser load it (state and scroll do not apply)
     if (replace) window.location.replace(to);
@@ -499,10 +526,7 @@ export function Routes({ routes, fallback = null, base = "" }) {
     });
   });
 
-  const start = document.createComment("routes");
-  const end = document.createComment("/routes");
   const fragment = document.createDocumentFragment();
-  fragment.append(start);
   appendChild(fragment, () => {
     const match = current.val;
     // Route component bodies must not subscribe this effect
@@ -519,13 +543,11 @@ export function Routes({ routes, fallback = null, base = "" }) {
         }
       }
       if (match) return null;
+      // Nothing matched: tell the server so it can answer 404
+      const ssr = getSSRContext();
+      if (ssr && ssr.status === 200) ssr.status = 404;
       return typeof fallback === "function" ? fallback() : fallback;
     });
-  });
-  fragment.append(end);
-  onCleanup(() => {
-    start.remove();
-    end.remove();
   });
   return fragment;
 }

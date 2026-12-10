@@ -15,12 +15,17 @@
     "build:c": "vite build  --ssrManifest",
     "build:s": "vite build --ssr src/ssr/entry-server.jsx --outDir dist-ssr/server",
     "build-all": "npm run build:c && npm run build:s",
-    "ssr": "node server-ssr/server.js",
+    "ssr": "node server.js",
     "ssrp": "node server-ssr/server.js --prod"
   },
   "author": "",
   "license": "ISC",
+  "dependencies": {
+    "express": "^5.3.0",
+    "linkedom": "^0.18.15"
+  },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "vite": "^8.3.6"
   }
