@@ -1,9 +1,9 @@
-// import { CounterApp } from "./Counter";
+// import { Counter } from "./Counter";
 import { createRoot, For } from "@dom-lib";
 // import { For } from "./lib/ui-jsx-cla";
 // import { TodoApp } from "./Todo";
 // import { ListStressTest } from "./LongList";
-import { CounterApp } from "./Counter";
+import { Counter } from "./Counter";
 // import { LifecycleDemo } from "./Lifecycle";
 // import { MountCleanupDemo } from "./MountCleanup";
 // import { JsxDemo } from "./JsxDemo";
@@ -21,7 +21,7 @@ createRoot((disposeApp) => {
   // document.querySelector("#app").append(ListStressTest());
   // document.querySelector("#app").append(TodoApp());
   document.querySelector("#app").append(<RouterDemo />);
-  // document.querySelector("#app").append(<CounterApp />);
+  // document.querySelector("#app").append(<Counter />);
   // document.querySelector("#app").append(LifecycleDemo());
   // document.querySelector("#app").append(MountCleanupDemo());
   // document.querySelector("#app").append(JsxDemo());
