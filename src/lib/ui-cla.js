@@ -400,6 +400,7 @@ export function derived(fn) {
 // have to run the same code in the same order.
 let hk = null;
 const HK_ATTR = "data-hk";
+const HK_ISLAND = "data-html"; // set on an HTML island's element in server output
 
 // True while the server renders. Skip browser-only work (and data loading, which is done on the
 // client after hydration) behind it.
@@ -475,7 +476,11 @@ function createMarkers(parent) {
   if (isHydrating()) {
     const anchor = hk.index.get("[" + id);
     const end = hk.index.get("]" + id);
-    if (anchor && end) return { anchor, end, adopted: true };
+    if (anchor && end) {
+      claimMarker("[" + id);
+      claimMarker("]" + id);
+      return { anchor, end, adopted: true };
+    }
     hk.mismatch = true;
   }
   const anchor = document.createComment("[" + id);
@@ -519,7 +524,8 @@ function mountReactiveChild(parent, fn) {
       // themselves come from the DOM.
       adopting = false;
       currentNodes = nodesBetween(anchor, end);
-      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode))
+        hk.mismatch = true;
       if (isText) {
         const text = String(value);
         const only =
@@ -737,7 +743,8 @@ export function el(tag, props) {
     if (!element) hk.mismatch = true;
   }
   if (!element) {
-    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
+    if (typeof xmlns === "string")
+      element = document.createElementNS(xmlns, tag);
     else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
     else element = document.createElement(tag);
   }
@@ -877,7 +884,8 @@ function setAttr(element, key, val, prev) {
     }
   } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
     if (isServer()) setServerProperty(element, key, val);
-    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
+    else if (key === "value" || key === "defaultValue")
+      element[key] = val ?? "";
     else element[key] = !!val;
   } else if (
     typeof val === "boolean" &&
@@ -972,7 +980,10 @@ export function list(itemsState, keyFn, renderItem) {
       start = hk.index.get("[" + id);
       end = hk.index.get("]" + id);
       adopting = !!(start && end);
-      if (!adopting) hk.mismatch = true;
+      if (adopting) {
+        claimMarker("[" + id);
+        claimMarker("]" + id);
+      } else hk.mismatch = true;
     }
     if (!adopting) {
       start = document.createComment("[" + id);
@@ -1002,8 +1013,11 @@ export function list(itemsState, keyFn, renderItem) {
         } else {
           const rs = hk.index.get("[" + rid);
           const re = hk.index.get("]" + rid);
-          if (rs && re) nodes = [rs, re];
-          else {
+          if (rs && re) {
+            claimMarker("[" + rid);
+            claimMarker("]" + rid);
+            nodes = [rs, re];
+          } else {
             hk.mismatch = true;
             nodes = [];
           }
@@ -1412,18 +1426,47 @@ export function ssrPass(container, render, ctx) {
 function collectIndex(root) {
   const index = new Map();
   const walker = document.createTreeWalker(root, 1 | 128); // elements and comments
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+  let n = walker.nextNode();
+  while (n) {
     if (n.nodeType === 1) {
       const id = n.getAttribute(HK_ATTR);
       if (id !== null) index.set(id, n);
+      // An HTML island (html-cla.js): the element is claimed like any other, but what is inside
+      // it is plain markup the lib never touches, so it is not visited at all
+      if (n.hasAttribute(HK_ISLAND)) {
+        n = nextOutside(walker);
+        continue;
+      }
     } else if (/^[[\]]\d+$/.test(n.data)) index.set(n.data, n);
+    n = walker.nextNode();
   }
   return index;
 }
 
+// The next node after the current one's subtree
+function nextOutside(walker) {
+  for (;;) {
+    const next = walker.nextSibling();
+    if (next) return next;
+    if (!walker.parentNode()) return null;
+  }
+}
+
+// A claimed marker has done its job (the id was only a lookup key), so its text is cleared:
+// the node stays as the live anchor, now identical to a client-created `<!---->`.
+function claimMarker(key) {
+  const node = hk.index.get(key);
+  if (node) node.data = "";
+  return node;
+}
+
 function claimElement(id, tag) {
   const node = hk.index.get(String(id));
-  if (!node || node.nodeType !== 1 || node.localName.toLowerCase() !== tag.toLowerCase()) {
+  if (
+    !node ||
+    node.nodeType !== 1 ||
+    node.localName.toLowerCase() !== tag.toLowerCase()
+  ) {
     return null;
   }
   node.removeAttribute(HK_ATTR);
@@ -1434,7 +1477,12 @@ function claimElement(id, tag) {
 // are createRoot's (onError). If the markup does not match what render() produces, the
 // container is cleared and the app is rendered from scratch, with a console warning.
 export function hydrate(container, render, options) {
-  hk = { mode: "hydrate", id: 0, index: collectIndex(container), mismatch: false };
+  hk = {
+    mode: "hydrate",
+    id: 0,
+    index: collectIndex(container),
+    mismatch: false,
+  };
   const pass = hk;
   let dispose;
   try {
