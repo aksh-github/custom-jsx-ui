@@ -1,6 +1,6 @@
 import { state } from "@dom-lib";
 
-export const CounterApp = () => {
+export const Counter = () => {
   const ctr = state(0);
   const txt = state({ value: "", error: "", touched: false });
 
@@ -33,7 +33,7 @@ export const CounterApp = () => {
       </form>
       <p>{() => txt.val.value}</p>
       <button onClick={() => ctr.val--}>-</button>
-      <span ref={(el) => console.log(el)}>{() => ctr.val}</span>
+      <span>{() => ctr.val}</span>
       <button onClick={() => ctr.val++}>+</button>
     </>
   );
