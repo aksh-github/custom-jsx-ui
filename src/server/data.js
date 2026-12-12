@@ -5,7 +5,7 @@
 // same values. When a page is reached by client-side navigation instead, nothing came with the
 // page and the component loads its data in the browser with asyncState.
 import { getSSRData } from "@dom-lib";
-import { asyncState } from "../lib/async-state-cla";
+import { asyncState } from "@dom-async";
 
 // `API_URL` overrides the base on the server (tests, a local mirror); the browser uses the default
 const API =
@@ -68,7 +68,15 @@ export function resource(initial, loader) {
   return asyncState(loader);
 }
 
-// API text is untrusted: escape it before it goes through <StaticIsland>
+// The site's origin, for absolute URLs (canonical, og:url): sent by the server, else the browser's
+export const siteOrigin = () =>
+  pageData().origin ?? (typeof location === "undefined" ? "" : location.origin);
+
+// A one-line summary of a text for <meta name="description">
+export const summary = (text, max = 160) =>
+  String(text).replace(/\s+/g, " ").trim().slice(0, max);
+
+// API text is untrusted: escape it before it goes through <Html>
 export const toHtml = (text) =>
   String(text)
     .replace(/&/g, "&amp;")

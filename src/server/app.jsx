@@ -1,8 +1,17 @@
 import { state, For, lazy, onMount, getSSRContext } from "@dom-lib";
-import { Routes, Link } from "../lib/router-cla";
-import { StaticIsland } from "../lib/html-cla";
-import { AsyncView } from "../lib/async-state-cla";
-import { fetchPosts, fetchPost, pageData, resource, toHtml } from "./data";
+import { Routes, Link } from "@dom-router";
+import { StaticIsland } from "@dom-html";
+import { Head } from "@dom-head";
+import { AsyncView } from "@dom-async";
+import {
+  fetchPosts,
+  fetchPost,
+  pageData,
+  resource,
+  siteOrigin,
+  summary,
+  toHtml,
+} from "./data";
 
 const About = lazy(() => import("./About.jsx"), {
   fallback: () => <p>Loading…</p>,
@@ -13,6 +22,10 @@ function Home() {
   const posts = resource(pageData().posts, (signal) => fetchPosts(signal));
   return (
     <section>
+      <Head
+        title="All posts"
+        link={[{ rel: "canonical", href: `${siteOrigin()}/` }]}
+      />
       <h1>Posts</h1>
       <AsyncView
         resource={posts}
@@ -45,7 +58,15 @@ function Post({ params }) {
   if (data.missing === id) {
     const ctx = getSSRContext();
     if (ctx) ctx.status = 404;
-    return <p id="missing">No such post.</p>;
+    return (
+      <>
+        <Head
+          title="Post not found"
+          meta={[{ name: "robots", content: "noindex" }]}
+        />
+        <p id="missing">No such post.</p>
+      </>
+    );
   }
 
   const initial = data.post && String(data.post.id) === id ? data : undefined;
@@ -60,6 +81,28 @@ function Post({ params }) {
     >
       {({ post, comments }) => (
         <article>
+          <Head
+            title={post.title}
+            meta={[
+              { name: "description", content: summary(post.body) },
+              { property: "og:type", content: "article" },
+              { property: "og:title", content: post.title },
+              {
+                property: "og:url",
+                content: `${siteOrigin()}/posts/${post.id}`,
+              },
+            ]}
+            link={[
+              { rel: "canonical", href: `${siteOrigin()}/posts/${post.id}` },
+            ]}
+            jsonLd={{
+              "@context": "https://schema.org",
+              "@type": "BlogPosting",
+              headline: post.title,
+              url: `${siteOrigin()}/posts/${post.id}`,
+              commentCount: comments.length,
+            }}
+          />
           <h1>{post.title}</h1>
           <StaticIsland class="body" html={toHtml(post.body)} />
           <h2>Comments ({comments.length})</h2>
@@ -87,6 +130,19 @@ export function App() {
 
   return (
     <div>
+      {/* Defaults for every page; a page's own <Head> overrides them */}
+      <Head
+        titleTemplate="%s · Posts blog"
+        title="Posts blog"
+        meta={[
+          {
+            name: "description",
+            content:
+              "A demo blog rendered on the server and hydrated in the browser.",
+          },
+          { property: "og:site_name", content: "Posts blog" },
+        ]}
+      />
       <nav>
         <Link href="/" exact>
           Home
@@ -98,7 +154,13 @@ export function App() {
           routes={{
             "/": Home,
             "/posts/:id": Post,
-            "/about": () => <About />,
+            // The head is set outside the lazy part, so the server HTML already has the right title
+            "/about": () => (
+              <>
+                <Head title="About" />
+                <About />
+              </>
+            ),
             "/old-about": { redirect: "/about" },
           }}
           fallback={() => <p>Page not found.</p>}

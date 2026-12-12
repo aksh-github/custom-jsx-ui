@@ -1,11 +1,11 @@
-import { renderToString, serializeSSRData } from "../lib/ui-server-cla";
+import { renderToString, serializeSSRData } from "@dom-server";
 import { App } from "./App";
 export { loadForUrl as load } from "./data";
 
 export function render(url, data) {
-  const { html, redirect, status } = renderToString(() => <App />, {
+  const { html, head, redirect, status } = renderToString(() => <App />, {
     url,
     data,
   });
-  return { html, redirect, status, dataScript: serializeSSRData(data) };
+  return { html, head, redirect, status, dataScript: serializeSSRData(data) };
 }

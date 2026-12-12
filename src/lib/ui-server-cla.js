@@ -1,7 +1,7 @@
 // Server entry: renders the app to an HTML string. Import it only on the server (it needs
 // `linkedom`, a small DOM implementation; the browser never loads this file).
 //
-//   const { html, redirect, status } = renderToString(() => <App />, {
+//   const { html, head, redirect, status } = renderToString(() => <App />, {
 //     url: req.originalUrl,       // the request URL, path + query
 //     data,                       // optional, readable with getSSRData() while rendering
 //   });
@@ -13,6 +13,7 @@
 // do not. Use isServer() to skip other browser-only work.
 import { parseHTML } from "linkedom";
 import { ssrPass } from "./ui-cla";
+import { renderHead } from "./head-cla";
 
 // ui-cla.js builds real DOM nodes through these globals
 const { document, Node, DocumentFragment } = parseHTML(
@@ -25,8 +26,9 @@ export function renderToString(render, { url = "/", data } = {}) {
   const container = document.createElement("div");
   const dispose = ssrPass(container, render, ctx);
   const html = container.innerHTML;
+  const head = renderHead(ctx.head); // what <Head> collected: title, meta, link, JSON-LD
   dispose();
-  return { html, redirect: ctx.redirect, status: ctx.redirect ? 302 : ctx.status };
+  return { html, head, redirect: ctx.redirect, status: ctx.redirect ? 302 : ctx.status };
 }
 
 export { serializeSSRData } from "./ui-cla";
