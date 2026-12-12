@@ -14,7 +14,7 @@ import { SansSignal } from "./sans/Sans-signal";
 import { PerfTest } from "./compos/Perfo-Table";
 // import { h } from "./lib/ui-jsx";
 
-// import "./style.css";
+import "./main.css";
 
 // Mount inside a top-level root so the entire app can also be unmounted cleanly if needed
 createRoot((disposeApp) => {
