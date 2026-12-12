@@ -524,8 +524,7 @@ function mountReactiveChild(parent, fn) {
       // themselves come from the DOM.
       adopting = false;
       currentNodes = nodesBetween(anchor, end);
-      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode))
-        hk.mismatch = true;
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
       if (isText) {
         const text = String(value);
         const only =
@@ -743,8 +742,7 @@ export function el(tag, props) {
     if (!element) hk.mismatch = true;
   }
   if (!element) {
-    if (typeof xmlns === "string")
-      element = document.createElementNS(xmlns, tag);
+    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
     else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
     else element = document.createElement(tag);
   }
@@ -884,8 +882,7 @@ function setAttr(element, key, val, prev) {
     }
   } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
     if (isServer()) setServerProperty(element, key, val);
-    else if (key === "value" || key === "defaultValue")
-      element[key] = val ?? "";
+    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
     else element[key] = !!val;
   } else if (
     typeof val === "boolean" &&
@@ -1017,7 +1014,8 @@ export function list(itemsState, keyFn, renderItem) {
             claimMarker("[" + rid);
             claimMarker("]" + rid);
             nodes = [rs, re];
-          } else {
+          }
+          else {
             hk.mismatch = true;
             nodes = [];
           }
@@ -1406,7 +1404,7 @@ export function serializeSSRData(data) {
     .replace(/</g, "\\u003c")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
-  return `<script id="server-data">window.__SSR_DATA__=${json}</script>`;
+  return `<script>window.__SSR_DATA__=${json}</script>`;
 }
 
 // One server pass into `container`. Returns the root's dispose function.
@@ -1462,11 +1460,7 @@ function claimMarker(key) {
 
 function claimElement(id, tag) {
   const node = hk.index.get(String(id));
-  if (
-    !node ||
-    node.nodeType !== 1 ||
-    node.localName.toLowerCase() !== tag.toLowerCase()
-  ) {
+  if (!node || node.nodeType !== 1 || node.localName.toLowerCase() !== tag.toLowerCase()) {
     return null;
   }
   node.removeAttribute(HK_ATTR);
@@ -1477,12 +1471,7 @@ function claimElement(id, tag) {
 // are createRoot's (onError). If the markup does not match what render() produces, the
 // container is cleared and the app is rendered from scratch, with a console warning.
 export function hydrate(container, render, options) {
-  hk = {
-    mode: "hydrate",
-    id: 0,
-    index: collectIndex(container),
-    mismatch: false,
-  };
+  hk = { mode: "hydrate", id: 0, index: collectIndex(container), mismatch: false };
   const pass = hk;
   let dispose;
   try {

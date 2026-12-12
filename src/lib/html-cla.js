@@ -16,7 +16,7 @@
 //
 // `html` must be trusted. Unlike attributes set through el(), it is not URL-checked, and markup
 // such as <img onerror=...> runs script. Sanitize anything a visitor can write.
-import { el, effect, isServer } from "@dom-lib";
+import { el, effect, isServer } from "./ui-cla";
 
 export function StaticIsland({ html, tag = "div", ref, children, ...props }) {
   // `ref` is applied here, after the content exists, not by el(). In server output the element

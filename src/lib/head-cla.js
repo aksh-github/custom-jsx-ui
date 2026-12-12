@@ -25,15 +25,13 @@ import { isScriptUrl } from "./url-cla";
 const ATTR_NAME = /^[a-z_:][-a-z0-9_:.]*$/;
 const value = (v) => (typeof v === "function" ? v() : v);
 
-const escapeText = (s) =>
-  String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const escapeText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttr = (s) => escapeText(s).replace(/"/g, "&quot;");
 
 function deriveKey(tag, a) {
   if (tag === "meta") {
     if (a.charset !== undefined) return "charset";
-    for (const k of ["name", "property", "http-equiv", "itemprop"])
-      if (a[k]) return `${k}:${a[k]}`;
+    for (const k of ["name", "property", "http-equiv", "itemprop"]) if (a[k]) return `${k}:${a[k]}`;
   } else if (a.rel) {
     return [a.rel, a.hreflang, a.media].filter(Boolean).join(":");
   }
@@ -57,10 +55,7 @@ function makeTag(tag, input) {
 
 // JSON that is safe inside <script>: no "</script>", no line separators
 const safeJson = (data) =>
-  JSON.stringify(data)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
+  JSON.stringify(data).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 
 // One <Head>'s props as plain data
 function resolve(props) {
@@ -68,18 +63,8 @@ function resolve(props) {
   for (const m of value(props.meta) ?? []) tags.push(makeTag("meta", m));
   for (const l of value(props.link) ?? []) tags.push(makeTag("link", l));
   const ld = value(props.jsonLd);
-  if (ld != null)
-    tags.push({
-      key: "script:jsonld",
-      tag: "script",
-      attrs: { type: "application/ld+json" },
-      text: safeJson(ld),
-    });
-  return {
-    title: value(props.title),
-    titleTemplate: value(props.titleTemplate),
-    tags: tags.filter(Boolean),
-  };
+  if (ld != null) tags.push({ key: "script:jsonld", tag: "script", attrs: { type: "application/ld+json" }, text: safeJson(ld) });
+  return { title: value(props.title), titleTemplate: value(props.titleTemplate), tags: tags.filter(Boolean) };
 }
 
 // Entries in creation order -> the final title and tags (a later entry wins for the same key)
@@ -104,14 +89,9 @@ export function renderHead(entries = []) {
   const { title, tags } = merge(entries);
   let out = title === undefined ? "" : `<title>${escapeText(title)}</title>`;
   for (const t of tags.values()) {
-    const attrs = Object.entries(t.attrs)
-      .map(([k, v]) => ` ${k}="${escapeAttr(v)}"`)
-      .join("");
+    const attrs = Object.entries(t.attrs).map(([k, v]) => ` ${k}="${escapeAttr(v)}"`).join("");
     const key = ` data-head="${escapeAttr(t.key)}"`;
-    out +=
-      t.tag === "script"
-        ? `<script${attrs}${key}>${t.text}</script>`
-        : `<${t.tag}${attrs}${key}>`;
+    out += t.tag === "script" ? `<script${attrs}${key}>${t.text}</script>` : `<${t.tag}${attrs}${key}>`;
   }
   return out;
 }
@@ -120,8 +100,7 @@ export function renderHead(entries = []) {
 function apply({ title, tags }) {
   if (title !== undefined && document.title !== title) document.title = title;
   const existing = new Map();
-  for (const node of document.head.querySelectorAll("[data-head]"))
-    existing.set(node.getAttribute("data-head"), node);
+  for (const node of document.head.querySelectorAll("[data-head]")) existing.set(node.getAttribute("data-head"), node);
   for (const [key, t] of tags) {
     let node = existing.get(key);
     if (node && node.localName !== t.tag) {
@@ -134,13 +113,9 @@ function apply({ title, tags }) {
       document.head.append(node);
     }
     existing.delete(key);
-    for (const a of [...node.attributes])
-      if (a.name !== "data-head" && !(a.name in t.attrs))
-        node.removeAttribute(a.name);
-    for (const [k, v] of Object.entries(t.attrs))
-      if (node.getAttribute(k) !== v) node.setAttribute(k, v);
-    if (t.text !== undefined && node.textContent !== t.text)
-      node.textContent = t.text;
+    for (const a of [...node.attributes]) if (a.name !== "data-head" && !(a.name in t.attrs)) node.removeAttribute(a.name);
+    for (const [k, v] of Object.entries(t.attrs)) if (node.getAttribute(k) !== v) node.setAttribute(k, v);
+    if (t.text !== undefined && node.textContent !== t.text) node.textContent = t.text;
   }
   for (const node of existing.values()) node.remove(); // tags whose <Head> is gone
 }

@@ -32,6 +32,9 @@ const sameResult = (a, b) =>
  *   keepPreviousData  on re-run, keep showing the last ready data as
  *                     { status: "ready", stale: true } until the new request
  *                     produces its first value, instead of resetting to pending.
+ *   initial           { data } or { error }: a result that came with the page (server render).
+ *                     The resource starts from it instead of loading; refetch() and reactive
+ *                     re-runs load as usual.
  *
  * Tracking note: only state read synchronously is tracked. For an async function
  * that is everything before its first `await`; for an async generator, everything
@@ -41,33 +44,41 @@ const sameResult = (a, b) =>
  */
 export function asyncState(
   loader,
-  { initialValue, keepPreviousData = false } = {},
+  { initialValue, keepPreviousData = false, initial } = {},
 ) {
   if (typeof loader !== "function") {
     throw new TypeError("asyncState(): loader must be a function");
   }
 
+  // A result that came with the page: ready (or failed) from the start, no request
+  const preset = initial
+    ? "error" in initial
+      ? makeResult("error", initialValue, initial.error, true)
+      : makeResult("ready", initial.data, null, true)
+    : null;
+
   // Data loading happens on the client, after hydration. The server (and the hydration pass,
-  // which must match it) only ever sees the pending state: the loader does not run.
+  // which must match it) sees the page's own result, or pending: the loader does not run.
   if (isServer()) {
-    const pending = makeResult("pending", initialValue, null, false);
+    const snapshot = preset ?? makeResult("pending", initialValue, null, false);
     return {
       get val() {
-        return pending;
+        return snapshot;
       },
       refetch() {},
     };
   }
 
-  let current = makeResult("pending", initialValue, null, false);
+  let current = preset ?? makeResult("pending", initialValue, null, false);
   const result = state(current);
   const revision = state(0);
   let revisionCount = 0; // plain counter: refetch() never reads reactive state
   let generation = 0;
   let disposed = false;
   let firstRun = true;
-  let hasData = false;
-  let lastData;
+  let skipLoad = preset !== null; // the first run only sets up; the page already had the result
+  let hasData = preset?.status === "ready";
+  let lastData = hasData ? preset.data : undefined;
   let cancelActive = () => {};
 
   const commit = (next) => {
@@ -135,6 +146,10 @@ export function asyncState(
       if (!sameResult(current, next)) commit(next);
     }
     firstRun = false;
+    if (skipLoad) {
+      skipLoad = false;
+      return;
+    }
 
     let source;
     try {

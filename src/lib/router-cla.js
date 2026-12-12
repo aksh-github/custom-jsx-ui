@@ -41,8 +41,24 @@
 // Links emit relative paths and http(s)/mailto/tel/sms URLs only; other schemes (javascript:,
 // data:, ...) are dropped with a console warning. A relative href (`?page=2`, `{ query }`)
 // follows the current location.
+//
+// Route data: a route with `load` gets its data loaded for it, on the server before rendering
+// (loadRouteData) and in the browser on navigation, and its component receives it as `data`, a
+// resource for <AsyncView> (see async-state-cla.js):
+//   const routes = {
+//     "/posts/:id": { component: Post, load: ({ params, query, signal }) => fetchPost(params.id, signal) },
+//   };
+//   server:  const data = { ...(await loadRouteData(routes, url)) }   // then renderToString(..., { data })
+//   Post:    ({ data }) => <AsyncView resource={data}>{(post) => ...}</AsyncView>
+// The page sent by the server already has the data: the browser hydrates from it and does not load
+// it again. A change of the query string reloads the data (the route is not re-mounted; a hash or
+// path-param change behaves as usual); `keepPreviousData: true` on the route keeps the old data
+// shown meanwhile.
+// An error with a 4xx `status` is sent to the page as a result (and becomes the response status);
+// any other server-side failure leaves the page pending and the browser tries again.
 import {
   state,
+  derived,
   effect,
   untrack,
   appendChild,
@@ -51,7 +67,10 @@ import {
   getOwner,
   onSSRPass,
   getSSRContext,
+  getSSRData,
+  isServer,
 } from "./ui-cla";
+import { asyncState } from "./async-state-cla";
 import { normalizeUrl, urlScheme, isScriptUrl } from "./url-cla";
 
 const config = { mode: "history", base: "" };
@@ -151,16 +170,20 @@ const readParams = () => {
 // Server rendering: every pass starts at the request URL. Use "history" mode; a server never
 // sees the #hash. A redirect during the pass (a route's `redirect`, or navigate()) is recorded
 // in the context instead of touching history: renderToString() returns it as `redirect`.
-onSSRPass((ctx) => {
-  const url = new URL(ctx.url ?? "/", "http://router.local");
+function locationFromUrl(href) {
+  const url = new URL(href ?? "/", "http://router.local");
   const rel = stripBase(url.pathname, config.base);
-  location.val = {
+  return {
     path: normalizePath(rel ?? url.pathname),
     search: url.search,
     hash: "",
     state: null,
     outside: rel === null,
   };
+}
+
+onSSRPass((ctx) => {
+  location.val = locationFromUrl(ctx.url);
 });
 
 function syncFromBrowser() {
@@ -449,8 +472,104 @@ function redirectTarget(to, prefix, keep) {
   return to;
 }
 
+// ---------- route data ----------
+// One page's data is stored under the route's pattern and the URL, so two <Routes> showing the same
+// URL do not share a slot and the server and the browser agree on the key
+const dataKey = (route, loc) => `${route.path} ${loc.path}${loc.search}`;
+
+// The result the server sent for this key, if any. In the browser it is used for the first render
+// (hydration, including a from-scratch retry) and then dropped, so coming back to the page later
+// loads fresh data.
+function takeSentData(key) {
+  const store = getSSRData()?.routes;
+  const hit = store?.[key];
+  if (hit !== undefined && !isServer()) {
+    queueMicrotask(() => {
+      delete store[key];
+    });
+  }
+  if (hit === undefined) return undefined;
+  if ("error" in hit) {
+    const { message, status } = hit.error;
+    return { error: Object.assign(new Error(message), { status }) };
+  }
+  return { data: hit.data };
+}
+
+// The resource a route component gets as `data`
+function createRouteData(route, params) {
+  const loc = untrack(() => location.val);
+  const initial = takeSentData(dataKey(route, loc));
+  const ssr = getSSRContext();
+  if (ssr && initial?.error?.status && ssr.status === 200) {
+    ssr.status = initial.error.status;
+  }
+  const resource = asyncState(
+    (signal) => {
+      // The current query, read without subscribing: reloading is decided below
+      const search = untrack(() => location.val.search);
+      return route.load({ params, signal, search, query: parseQuery(search) });
+    },
+    { initial, keepPreviousData: route.keepPreviousData === true },
+  );
+  if (!isServer()) {
+    // Reload when the query string changes, not on a hash or path change (derived only notifies
+    // when its value changes). The first run just subscribes: the data is already loading or sent.
+    const search = derived(() => location.val.search);
+    let first = true;
+    effect(() => {
+      search.val;
+      if (first) first = false;
+      else resource.refetch();
+    });
+  }
+  return resource;
+}
+
+// Server: runs the loader of the route that `url` matches, before rendering, and returns what goes
+// into the page data: { routes: { [key]: { data } | { error: { message, status } } } }. Spread it
+// into the `data` you give renderToString(); <Routes> then renders with it and the browser
+// hydrates from it. `routes` is the same table the <Routes> uses. Options: `base` (as on
+// <Routes base>), `timeout` in ms for the loader's signal (default 5000), `onError(err)`.
+export async function loadRouteData(
+  routes,
+  url,
+  { base = "", timeout = 5000, onError = console.error } = {},
+) {
+  const out = { routes: {} };
+  const loc = locationFromUrl(url);
+  const rel = loc.outside ? null : stripBase(loc.path, normalizeBase(base));
+  if (rel === null) return out;
+  for (const entry of normalizeRoutes(routes)) {
+    const params = matchCompiled(entry, rel);
+    if (!params) continue;
+    const route = entry.route;
+    if (typeof route.load !== "function" || route.redirect != null) return out;
+    const key = dataKey(route, loc);
+    try {
+      out.routes[key] = {
+        data: await route.load({
+          params,
+          search: loc.search,
+          query: parseQuery(loc.search),
+          signal: AbortSignal.timeout(timeout),
+        }),
+      };
+    } catch (err) {
+      const status = err?.status;
+      if (Number.isInteger(status) && status >= 400 && status < 500) {
+        out.routes[key] = { error: { message: String(err.message ?? err), status } };
+      } else {
+        onError(err); // not sent: the page stays pending and the browser loads it
+      }
+    }
+    return out;
+  }
+  return out;
+}
+
 // ---------- components ----------
-// routes: { "/path": Component | { component, redirect } } or [{ path, component, redirect }]
+// routes: { "/path": Component | { component, redirect, load } } or [{ path, component, ... }]
 // fallback: component or node rendered when nothing matches
 export function Routes({ routes, fallback = null, base = "" }) {
   const compiled = normalizeRoutes(routes);
@@ -537,7 +656,9 @@ export function Routes({ routes, fallback = null, base = "" }) {
         if (owner) routeOwnerLevels.set(owner, level);
         renderingLevel = level;
         try {
-          return match.route.component({ params: match.params });
+          const props = { params: match.params };
+          if (match.route.load) props.data = createRouteData(match.route, match.params);
+          return match.route.component(props);
         } finally {
           renderingLevel = prev;
         }
