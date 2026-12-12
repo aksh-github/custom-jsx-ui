@@ -32,7 +32,7 @@ app.use(async (req, res) => {
       entry = prodEntry;
     } else {
       template = await vite.transformIndexHtml(url, fs.readFileSync(path.join(root, "index.html"), "utf8"));
-      entry = await vite.ssrLoadModule("/src/entry-server.jsx");
+      entry = await vite.ssrLoadModule("/src/server/entry-server.jsx");
     }
     // Fetch what the page needs before rendering (rendering itself is synchronous). `data` is
     // passed to render(), read in components with getSSRData(), and sent to the browser in the page,
