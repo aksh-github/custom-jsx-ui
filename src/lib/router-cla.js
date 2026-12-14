@@ -54,6 +54,10 @@
 // it again. A change of the query string reloads the data (the route is not re-mounted; a hash or
 // path-param change behaves as usual); `keepPreviousData: true` on the route keeps the old data
 // shown meanwhile.
+// `dehydrate: (data) => smaller` on a route trims what is sent to the browser (the server still
+// renders from all of it): drop what the markup already contains, e.g. a body rendered into a
+// <StaticIsland>, so the page does not carry it twice. The browser uses the trimmed data for the
+// hydration render only; anything else loads the route's data again.
 // An error with a 4xx `status` is sent to the page as a result (and becomes the response status);
 // any other server-side failure leaves the page pending and the browser tries again.
 import {
@@ -69,6 +73,7 @@ import {
   getSSRContext,
   getSSRData,
   isServer,
+  isHydrating,
 } from "./ui-cla";
 import { asyncState } from "./async-state-cla";
 import { normalizeUrl, urlScheme, isScriptUrl } from "./url-cla";
@@ -493,7 +498,22 @@ function takeSentData(key) {
     const { message, status } = hit.error;
     return { error: Object.assign(new Error(message), { status }) };
   }
+  // Trimmed data is enough for the hydration render, whose markup has what was left out. Any
+  // other render (from scratch after a mismatch) needs all of it: load it.
+  if (hit.partial && !isHydrating()) return undefined;
   return { data: hit.data };
+}
+
+// What loadRouteData stores for a result. The server renders from `data`; JSON.stringify (which
+// puts the page data into the page) calls toJSON and so sees the trimmed form.
+function sentEntry(data, dehydrate) {
+  const entry = { data };
+  if (typeof dehydrate === "function") {
+    Object.defineProperty(entry, "toJSON", {
+      value: () => ({ data: dehydrate(data), partial: true }),
+    });
+  }
+  return entry;
 }
 
 // The resource a route component gets as `data`
@@ -547,14 +567,13 @@ export async function loadRouteData(
     if (typeof route.load !== "function" || route.redirect != null) return out;
     const key = dataKey(route, loc);
     try {
-      out.routes[key] = {
-        data: await route.load({
-          params,
-          search: loc.search,
-          query: parseQuery(loc.search),
-          signal: AbortSignal.timeout(timeout),
-        }),
-      };
+      const data = await route.load({
+        params,
+        search: loc.search,
+        query: parseQuery(loc.search),
+        signal: AbortSignal.timeout(timeout),
+      });
+      out.routes[key] = sentEntry(data, route.dehydrate);
     } catch (err) {
       const status = err?.status;
       if (Number.isInteger(status) && status >= 400 && status < 500) {

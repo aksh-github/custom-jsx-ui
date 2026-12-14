@@ -405,7 +405,8 @@ const HK_ISLAND = "data-html"; // set on an HTML island's element in server outp
 // True while the server renders. Skip browser-only work (and data loading, which is done on the
 // client after hydration) behind it.
 export const isServer = () => hk !== null && hk.mode === "ssr";
-const isHydrating = () => hk !== null && hk.mode === "hydrate";
+// True during hydrate()'s render pass (not in a from-scratch render after a mismatch)
+export const isHydrating = () => hk !== null && hk.mode === "hydrate";
 
 function listen(element, name, fn) {
   if (!isServer()) element.addEventListener(name, fn);

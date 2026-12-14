@@ -3,14 +3,16 @@ import { Link } from "@dom-router";
 import { StaticIsland } from "@dom-html";
 import { Head } from "@dom-head";
 import { AsyncView } from "@dom-async";
-import { siteOrigin, summary, toHtml } from "./data";
+import { useContext } from "@dom-context";
+import { Site } from "./site";
 
 // A route with `load` gets its data as `data`: a resource for <AsyncView>. On the first load the
 // server already has it, so there is no pending state (and no request) while hydrating.
 export function Home({ data }) {
+  const site = useContext(Site); // set by the provider in App.jsx, no props needed
   return (
     <section>
-      <Head title="All posts" link={[{ rel: "canonical", href: `${siteOrigin()}/` }]} />
+      <Head title="All posts" link={[{ rel: "canonical", href: `${site.origin}/` }]} />
       <h1>Posts</h1>
       <AsyncView
         resource={data}
@@ -41,6 +43,7 @@ const NoSuchPost = () => (
 );
 
 export function Post({ data }) {
+  const site = useContext(Site); // read while the component renders; the callbacks below use it
   return (
     <AsyncView
       resource={data}
@@ -50,30 +53,31 @@ export function Post({ data }) {
         error.status === 404 ? <NoSuchPost /> : <p id="failed">Could not load the post: {error.message}</p>
       }
     >
-      {({ post, comments }) => (
+      {(page) => (
         <article>
           <Head
-            title={post.title}
+            title={page.title}
             meta={[
-              { name: "description", content: summary(post.body) },
+              { name: "description", content: page.description },
               { property: "og:type", content: "article" },
-              { property: "og:title", content: post.title },
-              { property: "og:url", content: `${siteOrigin()}/posts/${post.id}` },
+              { property: "og:title", content: page.title },
+              { property: "og:url", content: `${site.origin}/posts/${page.id}` },
             ]}
-            link={[{ rel: "canonical", href: `${siteOrigin()}/posts/${post.id}` }]}
+            link={[{ rel: "canonical", href: `${site.origin}/posts/${page.id}` }]}
             jsonLd={{
               "@context": "https://schema.org",
               "@type": "BlogPosting",
-              headline: post.title,
-              url: `${siteOrigin()}/posts/${post.id}`,
-              commentCount: comments.length,
+              headline: page.title,
+              url: `${site.origin}/posts/${page.id}`,
+              commentCount: page.comments.length,
             }}
           />
-          <h1>{post.title}</h1>
-          <StaticIsland class="body" html={toHtml(post.body)} />
-          <h2>Comments ({comments.length})</h2>
+          <h1>{page.title}</h1>
+          {/* bodyHtml is not in the data the browser got: the island keeps the server's markup */}
+          <StaticIsland class="body" html={page.bodyHtml} />
+          <h2>Comments ({page.comments.length})</h2>
           <ul id="comments">
-            <For each={comments} by={(c) => c.id}>
+            <For each={page.comments} by={(c) => c.id}>
               {(c) => (
                 <li>
                   <strong>{c.name}</strong> <em>{c.email}</em>

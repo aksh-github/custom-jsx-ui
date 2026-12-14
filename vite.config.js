@@ -16,11 +16,6 @@ export default defineConfig({
   // The dependency scanner has its own JSX settings (defaults to React)
   optimizeDeps: { rolldownOptions: { transform: { jsx } } },
   resolve: {
-    // alias: {
-    //   "ui/jsx-runtime": jsxRuntime,
-    //   "ui/jsx-dev-runtime": jsxRuntime,
-    //   "@dom-lib": "/src/lib/ui-cla.js", // change new URL too
-    // },
     alias: {
       "ui/jsx-runtime": jsxRuntime,
       "ui/jsx-dev-runtime": jsxRuntime,
@@ -28,6 +23,7 @@ export default defineConfig({
       "@dom-router": "/src/lib/router-cla.js",
       "@dom-async": "/src/lib/async-state-cla.js",
       "@dom-head": "/src/lib/head-cla.js",
+      "@dom-context": "/src/lib/context-cla.js",
       "@dom-html": "/src/lib/html-cla.js",
       "@dom-server": "/src/lib/ui-server-cla.js", // server entry only, never import it from client code
     },

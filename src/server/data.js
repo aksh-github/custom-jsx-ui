@@ -3,15 +3,11 @@
 import { getSSRData } from "@dom-lib";
 
 // `API_URL` overrides the base on the server (tests, a local mirror); the browser uses the default
-const API =
-  globalThis.process?.env?.API_URL ?? "https://jsonplaceholder.typicode.com";
+const API = globalThis.process?.env?.API_URL ?? "https://jsonplaceholder.typicode.com";
 
 async function getJson(path, signal) {
   const res = await fetch(API + path, { signal });
-  if (!res.ok)
-    throw Object.assign(new Error(`${res.status} ${path}`), {
-      status: res.status,
-    });
+  if (!res.ok) throw Object.assign(new Error(`${res.status} ${path}`), { status: res.status });
   return res.json();
 }
 
@@ -28,13 +24,8 @@ export const fetchPost = async (id, signal) => {
 // The data the server sent with the page (see server.js): origin, renderedAt, route data
 export const pageData = () => getSSRData() ?? {};
 
-// The site's origin, for absolute URLs (canonical, og:url): sent by the server, else the browser's
-export const siteOrigin = () =>
-  pageData().origin ?? (typeof location === "undefined" ? "" : location.origin);
-
 // A one-line summary of a text for <meta name="description">
-export const summary = (text, max = 160) =>
-  String(text).replace(/\s+/g, " ").trim().slice(0, max);
+export const summary = (text, max = 160) => String(text).replace(/\s+/g, " ").trim().slice(0, max);
 
 // API text is untrusted: escape it before it goes through <StaticIsland>
 export const toHtml = (text) =>
