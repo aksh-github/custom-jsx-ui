@@ -15,9 +15,9 @@ A documentation site is the right dogfooding project. It's mostly static content
 
 These are probably worth doing regardless of the docs.
 
-- **Route-level data loaders.** Right now `loadForUrl` is a hand-written switch and each component does the "page data or fetch" dance. If a route declared its own loader, the server and client navigation would use it uniformly, and the head could be declared per route too.
+- **Route-level data loaders.** - Done
+- **Context** for theme and other shared settings. Your owner tree already supports it. - Done
 - **Error boundary.** A broken example shouldn't take down the whole page. `createRoot` already has an error hook, so a component with a fallback and a reset is a small step.
-- **Context** for theme and other shared settings. Your owner tree already supports it.
 - **Portal** for modals, tooltips and the search dialog.
 - **In-page anchors.** Links to `#heading`, scroll to it after navigation, plus a scrollspy for the table of contents.
 - **Dark mode without a flash.** The server can't know the preference, so a tiny inline script in the head sets it before first paint, and the state syncs in `onMount` so hydration doesn't mismatch.
