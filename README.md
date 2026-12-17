@@ -139,6 +139,39 @@ npm install ./bungee-0.1.0.tgz
 The generated `dist-lib/package.json` makes `"bungee"` an npm package specifier.
 The root project package remains named `"jsx"` and does not need to be changed.
 
+### Configuring JSX in the target project
+
+The target Vite project must configure JSX to use Bungee as its automatic runtime.
+Otherwise, Vite may compile JSX with React defaults and try to resolve
+`react/jsx-dev-runtime`.
+
+Add this to the target project's `vite.config.js`:
+
+```js
+import { defineConfig } from "vite";
+
+const jsx = {
+  runtime: "automatic",
+  importSource: "bungee",
+  throwIfNamespace: false,
+};
+
+export default defineConfig({
+  oxc: { jsx },
+  optimizeDeps: {
+    rolldownOptions: {
+      transform: { jsx },
+    },
+  },
+});
+```
+
+Restart the Vite development server after changing the configuration.
+
+If the target project uses `@vitejs/plugin-react`, remove that plugin or configure
+it to use Bungee instead. Otherwise, it may continue generating React JSX runtime
+imports.
+
 `linkedom` is an optional peer dependency. Browser-only users do not need to install
 it. If you use `bungee/server`, install it explicitly in the consuming project:
 
