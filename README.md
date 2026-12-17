@@ -38,77 +38,113 @@ custom-jsx-ui
 
 ```
 
-### Lib / Module Exports
+### Public entry points
 
-Assuming your package `exports` map exposes these subpaths, imports could look like this:
+The package exposes only these public entry points:
 
-| Lib name                                    | Imports used by code                                                                                                                                                             |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bungee` (`ui-cla.js`)                      | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, and SSR helpers               |
-| `bungee/router` (`router-cla.js`)           | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery` |
-| `bungee/async-state` (`async-state-cla.js`) | `asyncState`, `AsyncView`                                                                                                                                                        |
-| `bungee/context` (`context-cla.js`)         | `createContext`, `provide`, `useContext`                                                                                                                                         |
-| `bungee/head` (`head-cla.js`)               | `Head`, `renderHead`                                                                                                                                                             |
-| `bungee/html` (`html-cla.js`)               | `StaticIsland`                                                                                                                                                                   |
-| `bungee/server` (`ui-server-cla.js`)        | `renderToString`, `serializeSSRData`                                                                                                                                             |
-| `bungee/url` (`url-cla.js`)                 | `normalizeUrl`, `urlScheme`, `isScriptUrl`                                                                                                                                       |
-| `bungee/jsx-runtime` (`ui-jsx-cla.js`)      | `Fragment`, `jsx`, `jsxs`, `jsxDEV` — typically imported automatically by the JSX transform                                                                                      |
+| Import path | Public APIs |
+| --- | --- |
+| `bungee` | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
+| `bungee/router` | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery` |
+| `bungee/server` | `renderToString`, `serializeSSRData`, `renderHead` |
+| `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV` |
+
+The package intentionally does not expose the individual `src/lib/*-cla.js` files.
+The barrel files export only APIs intended for users.
 
 ### Usage
 
-To use it like:
+Client code:
 
 ```js
 import { state } from "bungee";
 import { Routes, Link, navigate } from "bungee/router";
 ```
 
-A folder becomes an importable package when it has a `package.json` that names the package and maps import paths to the built files. Vite’s `lib.name` setting doesn’t do that; it’s separate from the npm package name.
+Server code:
 
-For example, arrange the copied bundle like this:
-
-```text
-bungee/
-  package.json
-  dist-lib/
-    ui-cla.js
-    router-cla.js
-    ui-jsx-cla.js
-    ...
+```js
+import { renderToString } from "bungee/server";
 ```
 
-Create `bungee/package.json` with the package name and exports:
+Configure the JSX transform with `bungee` as its import source. It resolves
+`bungee/jsx-runtime` automatically and `bungee/jsx-dev-runtime` in development.
+
+### Building the package
+
+Run the library build:
+
+```bash
+npm run build:lib
+```
+
+The build writes the package bundle to `dist-lib`. The root `package.json` remains
+unchanged. The build also creates `dist-lib/package.json`, which names the package
+`bungee` and maps its public entry points:
 
 ```json
 {
   "name": "bungee",
   "version": "0.1.0",
   "type": "module",
-  "files": ["dist-lib"],
+  "peerDependencies": {
+    "linkedom": "^0.18.15"
+  },
+  "peerDependenciesMeta": {
+    "linkedom": {
+      "optional": true
+    }
+  },
   "exports": {
-    ".": "./dist-lib/ui-cla.js",
-    "./router": "./dist-lib/router-cla.js",
-    "./async-state": "./dist-lib/async-state-cla.js",
-    "./jsx-runtime": "./dist-lib/ui-jsx-cla.js",
-    "./jsx-dev-runtime": "./dist-lib/ui-jsx-cla.js"
+    ".": "./index.js",
+    "./router": "./router.js",
+    "./server": "./server.js",
+    "./jsx-runtime": "./jsx-runtime.js",
+    "./jsx-dev-runtime": "./jsx-runtime.js"
   }
 }
 ```
 
-Then, from your other Vite project (target project), install that folder:
+The generated package folder has this shape:
+
+```text
+dist-lib/
+  package.json
+  index.js
+  router.js
+  server.js
+  jsx-runtime.js
+  async-state-cla-*.js
+  head-cla-*.js
+  ui-cla-*.js
+```
+
+The `*-cla-*.js` files are shared chunks referenced by the public entry files.
+
+### Installing the package
+
+From another Vite project, install the generated folder directly:
 
 ```bash
-npm install ../path/to/bungee
+npm install ../path/to/custom-jsx-ui/dist-lib
 ```
 
-Now you can write:
+Or create an npm tarball and install it:
 
-```js
-import { state } from "bungee";
-import { Routes, Link } from "bungee/router";
+```bash
+npm pack ./dist-lib
+npm install ./bungee-0.1.0.tgz
 ```
 
-For JSX in that project, configure its JSX import source as `bungee`; the two JSX runtime exports above let the compiler resolve it. Your current `package.json` is named `"jsx"`, so you’d need to rename it to `"bungee"` if you use this repository itself as the package folder. The bundle files are produced by `vite.lib.config.js`.
+The generated `dist-lib/package.json` makes `"bungee"` an npm package specifier.
+The root project package remains named `"jsx"` and does not need to be changed.
+
+`linkedom` is an optional peer dependency. Browser-only users do not need to install
+it. If you use `bungee/server`, install it explicitly in the consuming project:
+
+```bash
+npm install linkedom
+```
 
 ### Typescript support
 
