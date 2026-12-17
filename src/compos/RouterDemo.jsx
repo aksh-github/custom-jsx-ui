@@ -7,6 +7,7 @@ import {
   router,
 } from "../lib/router-cla.js";
 import { lazy } from "../lib/ui-cla.js";
+import { SansSignal } from "../sans/Sans-signal.jsx";
 import { AsyncStateDemo } from "./AsyncStateDemo.jsx";
 import { AsyncAdvanced } from "./AsyncStateDemo2.jsx";
 import { DragDropDemo } from "./DragDrop.jsx";
@@ -140,6 +141,7 @@ export function RouterDemo() {
         <Link href="/nope">Broken link</Link>
         <Link href="/dnd">Drag Drop</Link>
         <Link href="/todo">Todo</Link>
+        <Link href="/sans">Sans</Link>
         <button onClick={() => navigate("/users/2/posts/7")}>
           Go to post 7
         </button>
@@ -167,6 +169,7 @@ export function RouterDemo() {
           "/async-state-adv": AsyncAdvanced,
           "/dnd": DragDropDemo,
           "/todo": TodoApp,
+          "/sans": SansSignal,
         }}
         fallback={() => <p>404 — page not found</p>}
       />
