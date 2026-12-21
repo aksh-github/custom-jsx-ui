@@ -441,6 +441,13 @@ function collectRange(nodes) {
   return nodes;
 }
 
+// Keep only the two ends of a range. collectRange() finds what is in between when needed,
+// so nodes swapped out by an inner binding (e.g. a lazy fallback) are not kept alive.
+// Call this only once the nodes are in a parent.
+function bounds(nodes) {
+  return nodes.length > 2 ? [nodes[0], nodes[nodes.length - 1]] : nodes;
+}
+
 function removeNodes(nodes) {
   const range = collectRange(nodes);
   for (const node of range) node.remove();
@@ -525,7 +532,8 @@ function mountReactiveChild(parent, fn) {
       // themselves come from the DOM.
       adopting = false;
       currentNodes = nodesBetween(anchor, end);
-      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode))
+        hk.mismatch = true;
       if (isText) {
         const text = String(value);
         const only =
@@ -537,6 +545,7 @@ function mountReactiveChild(parent, fn) {
           ownText = only;
         } else if (text !== "" || currentNodes.length) hk.mismatch = true;
       }
+      currentNodes = bounds(currentNodes);
       return;
     }
 
@@ -552,7 +561,7 @@ function mountReactiveChild(parent, fn) {
     }
     removeNodes(currentNodes);
     anchor.after(...nextNodes);
-    currentNodes = nextNodes;
+    currentNodes = bounds(nextNodes);
     ownText = isText ? nextNodes[0] : null;
   });
 
@@ -743,7 +752,8 @@ export function el(tag, props) {
     if (!element) hk.mismatch = true;
   }
   if (!element) {
-    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
+    if (typeof xmlns === "string")
+      element = document.createElementNS(xmlns, tag);
     else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
     else element = document.createElement(tag);
   }
@@ -883,7 +893,8 @@ function setAttr(element, key, val, prev) {
     }
   } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
     if (isServer()) setServerProperty(element, key, val);
-    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
+    else if (key === "value" || key === "defaultValue")
+      element[key] = val ?? "";
     else element[key] = !!val;
   } else if (
     typeof val === "boolean" &&
@@ -1015,8 +1026,7 @@ export function list(itemsState, keyFn, renderItem) {
             claimMarker("[" + rid);
             claimMarker("]" + rid);
             nodes = [rs, re];
-          }
-          else {
+          } else {
             hk.mismatch = true;
             nodes = [];
           }
@@ -1172,6 +1182,9 @@ export function list(itemsState, keyFn, renderItem) {
       }
     }
 
+    for (const entry of cache.values()) {
+      entry.nodes = bounds(entry.nodes);
+    }
     order = placedKeys;
     if (failed) throw renderError;
   };
@@ -1306,7 +1319,7 @@ export function lazy(loader, options = {}) {
       clearTimeout(timer);
     });
 
-    if (!isServer()) begin();
+    if (!isServer()) untrack(begin);
     return fragment;
   }
 
@@ -1461,7 +1474,11 @@ function claimMarker(key) {
 
 function claimElement(id, tag) {
   const node = hk.index.get(String(id));
-  if (!node || node.nodeType !== 1 || node.localName.toLowerCase() !== tag.toLowerCase()) {
+  if (
+    !node ||
+    node.nodeType !== 1 ||
+    node.localName.toLowerCase() !== tag.toLowerCase()
+  ) {
     return null;
   }
   node.removeAttribute(HK_ATTR);
@@ -1472,7 +1489,12 @@ function claimElement(id, tag) {
 // are createRoot's (onError). If the markup does not match what render() produces, the
 // container is cleared and the app is rendered from scratch, with a console warning.
 export function hydrate(container, render, options) {
-  hk = { mode: "hydrate", id: 0, index: collectIndex(container), mismatch: false };
+  hk = {
+    mode: "hydrate",
+    id: 0,
+    index: collectIndex(container),
+    mismatch: false,
+  };
   const pass = hk;
   let dispose;
   try {
