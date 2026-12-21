@@ -3,9 +3,9 @@
 Size: about 17k tokens. Sections 4.4, 5, 6 and 8 are only needed for route data loaders, async data,
 context/head/islands and server rendering, so a prompt for a client-only app can leave them out.
 
-This file tells an AI model how to write applications with this UI library (files named `*-cla.js`
-in `src/lib`). It is meant to be given to the model as context (system prompt, project knowledge,
-`AGENTS.md` / `CLAUDE.md`, or pasted at the start of a chat).
+This file tells an AI model how to write applications with the Bungee UI package. It is meant to be
+given to the model as context (system prompt, project knowledge, `AGENTS.md` / `CLAUDE.md`, or
+pasted at the start of a chat).
 
 **Instructions for the model reading this**
 
@@ -17,14 +17,24 @@ in `src/lib`). It is meant to be given to the model as context (system prompt, p
 3. Every complete example in sections 7 and 8 is a real file that the test suite runs. Short
    snippets elsewhere describe behaviour that was checked against the library; blocks marked `text`
    are notes, not code.
-4. Output JSX files with the `.jsx` extension and imports through the aliases in section 2.
+4. Output JSX files with the `.jsx` extension and imports through the public entry points in
+   section 2.
 
 ---
 
 ## 0. Cheat sheet
 
 ```jsx
-import { state, derived, effect, For, onMount, onCleanup, createRoot, appendChild } from "@dom-lib";
+import {
+  state,
+  derived,
+  effect,
+  For,
+  onMount,
+  onCleanup,
+  createRoot,
+  appendChild,
+} from "bungee";
 
 function Demo() {
   const count = state(0); // a value you read and write as .val
@@ -39,13 +49,25 @@ function Demo() {
 
   return (
     <div>
-      <p>{() => `Count ${count.val}, double ${double.val}`}</p> {/* reactive text: a FUNCTION */}
-      <p class={() => (count.val > 5 ? "hot" : "")}>status</p> {/* reactive attribute: a FUNCTION */}
-      <button onClick={() => count.val++}>+</button> {/* events: onClick, onInput, onSubmit, ... */}
-      <input value={() => count.val} onInput={(e) => (count.val = Number(e.target.value))} />
-      {() => count.val > 0 && <b>positive</b>} {/* conditional: a function that returns a node or false */}
+      <p>{() => `Count ${count.val}, double ${double.val}`}</p>{" "}
+      {/* reactive text: a FUNCTION */}
+      <p class={() => (count.val > 5 ? "hot" : "")}>status</p>{" "}
+      {/* reactive attribute: a FUNCTION */}
+      <button onClick={() => count.val++}>+</button>{" "}
+      {/* events: onClick, onInput, onSubmit, ... */}
+      <input
+        value={() => count.val}
+        onInput={(e) => (count.val = Number(e.target.value))}
+      />
+      {() => count.val > 0 && <b>positive</b>}{" "}
+      {/* conditional: a function that returns a node or false */}
       <For each={items} by={(item) => item.id}>
-        {(item, index) => <li>{() => index()}: {item.name}</li>} {/* index is a function */}
+        {(item, index) => (
+          <li>
+            {() => index()}: {item.name}
+          </li>
+        )}{" "}
+        {/* index is a function */}
       </For>
     </div>
   );
@@ -74,8 +96,9 @@ The ten rules that prevent almost every bug:
    (context providers) takes a function child: `<Ctx.Provider value={v}>{() => <Child />}</Ctx.Provider>`.
 9. **Updates are applied in a microtask.** Use `flushSync()` when you need the DOM up to date at once
    (mostly in tests).
-10. **Server rendering: no browser APIs while rendering.** Use `onMount` (never runs on the server),
-    `isServer()`, and derive initial state from `getSSRData()` so both sides start equal.
+10. **Server rendering: no browser APIs while rendering.** Use `onMount` (never runs on the server)
+    and pass the same JSON-safe data into the server and browser render functions so both sides start
+    equal.
 
 ---
 
@@ -101,64 +124,55 @@ The ten rules that prevent almost every bug:
 
 ## 2. Setup
 
-Files and aliases (a Vite project; names match this repository):
+The package exposes only these public entry points:
 
-```text
-src/lib/ui-cla.js            core: state, effects, elements, lists, lazy, SSR hydration   @dom-lib
-src/lib/ui-jsx-cla.js        JSX runtime (jsxImportSource "ui", aliased in vite.config.js)
-src/lib/router-cla.js        router and route data loaders                                @dom-router
-src/lib/async-state-cla.js   asyncState and AsyncView                                     @dom-async
-src/lib/context-cla.js       createContext / useContext / provide                         @dom-context
-src/lib/head-cla.js          <Head>                                                       @dom-head
-src/lib/html-cla.js          <StaticIsland>                                               @dom-html
-src/lib/ui-server-cla.js     renderToString (server only, needs linkedom)                 @dom-server
-src/lib/url-cla.js           internal URL safety helpers
-```
+| Import path          | Public APIs                                                                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bungee`             | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
+| `bungee/router`      | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery`                                                               |
+| `bungee/server`      | `renderToString`, `serializeSSRData`, `renderHead`                                                                                                                                                                                             |
+| `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV`                                                                                                                                                                                                            |
 
-`vite.config.js` (JSX compiles to the library's own runtime; the other aliases are import shortcuts):
+Do not import the individual `src/lib/*-cla.js` files. The package's barrel files export only the
+APIs intended for users.
+
+Configure JSX to use Bungee's automatic runtime in the consuming Vite project:
 
 ```js
 import { defineConfig } from "vite";
-import { fileURLToPath } from "node:url";
 
-const jsxRuntime = fileURLToPath(
-  new URL("./src/lib/ui-jsx-cla.js", import.meta.url), // change alias too
-);
-// throwIfNamespace: false allows SVG namespaced names like <svg:title> and xlink:href
 const jsx = {
   runtime: "automatic",
-  importSource: "ui",
+  importSource: "bungee",
   throwIfNamespace: false,
 };
 
 export default defineConfig({
   oxc: { jsx },
-  // The dependency scanner has its own JSX settings (defaults to React)
-  optimizeDeps: { rolldownOptions: { transform: { jsx } } },
-  resolve: {
-    alias: {
-      "ui/jsx-runtime": jsxRuntime,
-      "ui/jsx-dev-runtime": jsxRuntime,
-      "@dom-lib": "/src/lib/ui-cla.js", // change new URL too
-      "@dom-router": "/src/lib/router-cla.js",
-      "@dom-async": "/src/lib/async-state-cla.js",
-      "@dom-head": "/src/lib/head-cla.js",
-      "@dom-context": "/src/lib/context-cla.js",
-      "@dom-html": "/src/lib/html-cla.js",
-      "@dom-server": "/src/lib/ui-server-cla.js", // server entry only, never import it from client code
+  optimizeDeps: {
+    rolldownOptions: {
+      transform: { jsx },
     },
   },
 });
 ```
 
-Rules for imports: application code imports from the aliases above (`import { state } from "@dom-lib"`).
-Never import `@dom-server` from code that reaches the browser bundle. If you cannot use aliases, use
-relative paths such as `../lib/ui-cla`.
+Restart Vite after changing this configuration. If the project uses
+`@vitejs/plugin-react`, remove it or configure it to use Bungee; otherwise it may continue emitting
+React JSX runtime imports.
+
+Client code imports from `bungee` or `bungee/router`; server code imports from `bungee/server`.
+Never import `bungee/server` from code that reaches the browser bundle. `linkedom` is an optional
+peer dependency for browser-only users. Install it explicitly when using `bungee/server`.
+
+The complete files in sections 7 and 8 are repository-local test examples. They intentionally use
+the repository's `@dom-*` aliases, so translate those aliases to the public entry points above when
+copying them into a package consumer.
 
 Client-only apps (no server rendering) start with:
 
 ```jsx
-import { createRoot, appendChild } from "@dom-lib";
+import { createRoot, appendChild } from "bungee";
 import { App } from "./App";
 
 // Create the JSX inside the callback so everything it creates belongs to this root
@@ -175,16 +189,16 @@ they are thrown (the first run) or reported with `reportError`/`console.error`.
 
 ### 3.1 State
 
-| API | Behaviour |
-|---|---|
-| `state(initial)` | `{ val }`. Reading `.val` inside an effect, `derived`, or a reactive function subscribes it. Writing `.val` schedules the subscribers. Writing a value that is `Object.is`-equal does nothing. |
-| `derived(fn)` | `{ val }`, read-only (assigning throws). Lazy: `fn` does not run until first read, the result is cached, and it is recomputed on the next read after a dependency changed. A derived that depends on itself throws `derived: circular dependency detected`. Keep `fn` pure. |
-| `effect(fn)` | Runs `fn` immediately and again when state read inside it changes. Returns a `dispose` function. Inside `fn`, `onCleanup(cb)` registers a callback run before the next run and when the scope is disposed. Writing state inside an effect is allowed. Effects also run on the server. |
-| `untrack(fn)` | Runs `fn` without subscribing to what it reads; returns its result. |
-| `flushSync()` | Applies pending updates now. |
+| API              | Behaviour                                                                                                                                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state(initial)` | `{ val }`. Reading `.val` inside an effect, `derived`, or a reactive function subscribes it. Writing `.val` schedules the subscribers. Writing a value that is `Object.is`-equal does nothing.                                                                                        |
+| `derived(fn)`    | `{ val }`, read-only (assigning throws). Lazy: `fn` does not run until first read, the result is cached, and it is recomputed on the next read after a dependency changed. A derived that depends on itself throws `derived: circular dependency detected`. Keep `fn` pure.           |
+| `effect(fn)`     | Runs `fn` immediately and again when state read inside it changes. Returns a `dispose` function. Inside `fn`, `onCleanup(cb)` registers a callback run before the next run and when the scope is disposed. Writing state inside an effect is allowed. Effects also run on the server. |
+| `untrack(fn)`    | Runs `fn` without subscribing to what it reads; returns its result.                                                                                                                                                                                                                   |
+| `flushSync()`    | Applies pending updates now.                                                                                                                                                                                                                                                          |
 
 ```jsx
-import { state, derived, effect, untrack, flushSync, createRoot } from "@dom-lib";
+import { state, derived, effect, untrack, flushSync, createRoot } from "bungee";
 
 createRoot(() => {
   const a = state(1);
@@ -203,15 +217,15 @@ Component bodies run untracked. Reading `.val` directly in a component body give
 
 ### 3.2 Scopes and lifecycle
 
-| API | Behaviour |
-|---|---|
-| `createRoot(fn, { onError }?)` | Runs `fn(dispose)` in a new top scope and returns `fn`'s result. Not disposed with its parent: call `dispose()`. |
-| `onCleanup(fn)` | Runs `fn` when the current scope is disposed (or before an effect re-runs). Outside any scope it warns: `onCleanup/effect called outside an owner (...): this cleanup will never run.` |
-| `onMount(fn)` | Runs `fn` after the component is in the page, in the browser only (never on the server). If `fn` returns a function it is run as cleanup. The owner is restored, so `useContext` works inside. |
-| `getOwner()` / `runWithOwner(owner, fn)` | Capture the current scope and run code later inside it: use this for effects created in timers, event handlers or after `await`. |
+| API                                      | Behaviour                                                                                                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createRoot(fn, { onError }?)`           | Runs `fn(dispose)` in a new top scope and returns `fn`'s result. Not disposed with its parent: call `dispose()`.                                                                               |
+| `onCleanup(fn)`                          | Runs `fn` when the current scope is disposed (or before an effect re-runs). Outside any scope it warns: `onCleanup/effect called outside an owner (...): this cleanup will never run.`         |
+| `onMount(fn)`                            | Runs `fn` after the component is in the page, in the browser only (never on the server). If `fn` returns a function it is run as cleanup. The owner is restored, so `useContext` works inside. |
+| `getOwner()` / `runWithOwner(owner, fn)` | Capture the current scope and run code later inside it: use this for effects created in timers, event handlers or after `await`.                                                               |
 
 ```jsx
-import { createRoot, getOwner, runWithOwner, effect, state } from "@dom-lib";
+import { createRoot, getOwner, runWithOwner, effect, state } from "bungee";
 
 createRoot(() => {
   const owner = getOwner();
@@ -228,27 +242,27 @@ createRoot(() => {
 JSX tags create elements. The props below are handled by the library; everything else becomes an
 attribute (`data-*`, `aria-*`, `title`, `href`, ...).
 
-| Prop | Behaviour |
-|---|---|
-| `class` / `className` | A **string**. Arrays and objects are not supported (`class={["a","b"]}` gives `class="a,b"`). Build the string: ``class={() => `btn ${active.val ? "on" : ""}`}``. |
-| `style` | A string, or an object (`{ color: "red", fontSize: "12px", "--x": 1 }`). Either can be a function. |
-| `htmlFor` / `for` | The `for` attribute of a label. `tabIndex`, `readOnly` and similar camelCase DOM names work. |
-| `onClick`, `onInput`, `onSubmit`, `onKeyDown`, ... | Event listener on that element (native event object). The name after `on` is lower-cased: `onKeyDown` listens for `keydown`, `onMyThing` for `mything`. `onDoubleClick` maps to `dblclick`. Not delegated, no synthetic events. |
-| any prop given a **function** (not an event) | Reactive: re-evaluated when its state changes. `disabled={() => !valid.val}`. |
-| boolean attributes | `true` sets the attribute (`hidden=""`), `false`/`null`/`undefined` removes it. `aria-*` values become the strings `"true"`/`"false"`. |
-| `value`, `checked`, `selected`, ... | Set as DOM properties. Controlled input: `value={() => text.val}` plus `onInput`. For a checkbox use `checked` plus `onChange`. For `<select>` set `value` on the select and render `<option>`s. |
-| `ref` | A function `(el) => ...` or an object `{ current: null }`. Called once the element and its children exist (browser only, not on the server). |
-| `key` | Ignored. Keys for lists go on `<For by>`. |
-| `innerHTML`, `textContent` | **Not supported as props** (`innerHTML` would become a meaningless attribute). Use `<StaticIsland html=...>` (section 6.3) or set it from a `ref`. |
-| `href` / `src` with `javascript:` | Blocked with a console warning. |
-| SVG | `<svg>`, `<path>`, `<g>`, ... are created in the SVG namespace automatically; camelCase attributes (`strokeWidth`) are accepted. Tags shared with HTML (`a`, `title`, `style`, `script`) inside SVG need `xmlns={SVG_NS}` (`SVG_NS` is exported). |
+| Prop                                               | Behaviour                                                                                                                                                                                                                                      |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `class` / `className`                              | A **string**. Arrays and objects are not supported (`class={["a","b"]}` gives `class="a,b"`). Build the string: ``class={() => `btn ${active.val ? "on" : ""}`}``.                                                                             |
+| `style`                                            | A string, or an object (`{ color: "red", fontSize: "12px", "--x": 1 }`). Either can be a function.                                                                                                                                             |
+| `htmlFor` / `for`                                  | The `for` attribute of a label. `tabIndex`, `readOnly` and similar camelCase DOM names work.                                                                                                                                                   |
+| `onClick`, `onInput`, `onSubmit`, `onKeyDown`, ... | Event listener on that element (native event object). The name after `on` is lower-cased: `onKeyDown` listens for `keydown`, `onMyThing` for `mything`. `onDoubleClick` maps to `dblclick`. Not delegated, no synthetic events.                |
+| any prop given a **function** (not an event)       | Reactive: re-evaluated when its state changes. `disabled={() => !valid.val}`.                                                                                                                                                                  |
+| boolean attributes                                 | `true` sets the attribute (`hidden=""`), `false`/`null`/`undefined` removes it. `aria-*` values become the strings `"true"`/`"false"`.                                                                                                         |
+| `value`, `checked`, `selected`, ...                | Set as DOM properties. Controlled input: `value={() => text.val}` plus `onInput`. For a checkbox use `checked` plus `onChange`. For `<select>` set `value` on the select and render `<option>`s.                                               |
+| `ref`                                              | A function `(el) => ...` or an object `{ current: null }`. Called once the element and its children exist (browser only, not on the server).                                                                                                   |
+| `key`                                              | Ignored. Keys for lists go on `<For by>`.                                                                                                                                                                                                      |
+| `innerHTML`, `textContent`                         | **Not supported as props** (`innerHTML` would become a meaningless attribute). Use `<StaticIsland html=...>` (section 6.3) or set it from a `ref`.                                                                                             |
+| `href` / `src` with `javascript:`                  | Blocked with a console warning.                                                                                                                                                                                                                |
+| SVG                                                | `<svg>`, `<path>`, `<g>`, ... are created in the SVG namespace automatically; camelCase attributes (`strokeWidth`) are accepted. Tags shared with HTML (`a`, `title`, `style`, `script`) inside SVG need `xmlns="http://www.w3.org/2000/svg"`. |
 
 Children can be: strings and numbers (`0` renders `0`), `null`/`undefined`/`true`/`false` (render
 nothing), nodes, arrays (nested allowed), fragments (`<>...</>`), and **functions** (reactive
 regions that may return any of the above).
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 function Counter() {
   const n = state(0);
@@ -272,7 +286,7 @@ was passed. To make something reactive, pass a state or a function and call it i
 spot.
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 function Badge({ label, count, children }) {
   // `label` is a plain string; `count` is a state object passed by the parent
@@ -285,7 +299,11 @@ function Badge({ label, count, children }) {
 
 export function App() {
   const unread = state(3);
-  return <Badge label="Inbox" count={unread}><em>new</em></Badge>;
+  return (
+    <Badge label="Inbox" count={unread}>
+      <em>new</em>
+    </Badge>
+  );
 }
 ```
 
@@ -295,12 +313,12 @@ A component may return an array, a fragment, `null`, or a function.
 
 `<For each by fallback>{(item, index) => node}</For>`
 
-| Prop | Meaning |
-|---|---|
-| `each` | A `state`/`derived`, a getter function, or a plain array. Pass the state itself, **not** `state.val`. |
-| `by` | `(item) => key`. Keys must be unique and stable. Duplicate keys are ignored with a warning. |
-| `fallback` | Optional function returning what to show when the list is empty. |
-| children | A function `(item, index) => node`. **`index` is a function**: call `index()` inside a reactive spot. |
+| Prop       | Meaning                                                                                               |
+| ---------- | ----------------------------------------------------------------------------------------------------- |
+| `each`     | A `state`/`derived`, a getter function, or a plain array. Pass the state itself, **not** `state.val`. |
+| `by`       | `(item) => key`. Keys must be unique and stable. Duplicate keys are ignored with a warning.           |
+| `fallback` | Optional function returning what to show when the list is empty.                                      |
+| children   | A function `(item, index) => node`. **`index` is a function**: call `index()` inside a reactive spot. |
 
 Row behaviour: rows are kept, moved and removed by key. A row's function runs again only when the
 item at that key is a **different object**. Mutating an item in place does nothing. Update immutably:
@@ -314,7 +332,7 @@ data changes.
 ### 3.5 Conditional and dynamic content
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 export function Panel() {
   const tab = state("a");
@@ -326,9 +344,12 @@ export function Panel() {
       {/* switch on a value */}
       {() => {
         switch (tab.val) {
-          case "a": return <p>Tab A</p>;
-          case "b": return <p>Tab B</p>;
-          default: return null;
+          case "a":
+            return <p>Tab A</p>;
+          case "b":
+            return <p>Tab B</p>;
+          default:
+            return null;
         }
       }}
     </div>
@@ -343,7 +364,7 @@ disposed first (its effects stop, its cleanups run). Keep expensive work out of 
 ### 3.6 Lazy components
 
 ```jsx
-import { lazy } from "@dom-lib";
+import { lazy } from "bungee";
 
 const Settings = lazy(() => import("./Settings.jsx"), {
   fallback: () => <p>Loading settings…</p>, // use a function (a node can only be in one place)
@@ -362,11 +383,11 @@ The module loads once and is shared. While loading, and on the server, instances
 
 ## 4. Router
 
-Import from `@dom-router`. History mode is the default; use it for server rendering (hash mode is
+Import from `bungee/router`. History mode is the default; use it for server rendering (hash mode is
 not supported with SSR).
 
 ```jsx
-import { configureRouter } from "@dom-router";
+import { configureRouter } from "bungee/router";
 
 configureRouter({ mode: "history", base: "" }); // optional: only for a base path like "/app"
 ```
@@ -376,12 +397,12 @@ configureRouter({ mode: "history", base: "" }); // optional: only for a base pat
 `<Routes routes fallback base>` renders the first match. `routes` is an object (pattern to route) or an
 array of `{ path, ...route }`. A route is a **component**, or an object:
 
-| Field | Meaning |
-|---|---|
-| `component` | `({ params, data }) => node`. `data` exists only when the route has `load`. May be a `lazy()` component. |
-| `redirect` | A path to redirect to (no component). |
-| `load` | Route data loader, section 4.4. |
-| `dehydrate`, `keepPreviousData` | Options for loaders, section 4.4. |
+| Field                           | Meaning                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `component`                     | `({ params, data }) => node`. `data` exists only when the route has `load`. May be a `lazy()` component. |
+| `redirect`                      | A path to redirect to (no component).                                                                    |
+| `load`                          | Route data loader, section 4.4.                                                                          |
+| `dehydrate`, `keepPreviousData` | Options for loaders, section 4.4.                                                                        |
 
 Patterns: static `/about`, parameter `/users/:id`, optional parameter `/posts/:page?`, wildcard as the
 last segment `/files/*path` (the rest of the path as `params.path`), and a bare `*` for "everything
@@ -404,7 +425,10 @@ function Docs() {
   return (
     <section id="docs">
       <nav>
-        <Link href="/docs" exact>Intro</Link> <Link href="/docs/install">Install</Link>
+        <Link href="/docs" exact>
+          Intro
+        </Link>{" "}
+        <Link href="/docs/install">Install</Link>
       </nav>
       {/* Nested <Routes>: base is the path the parent matched; patterns below are relative to it */}
       <Routes
@@ -431,14 +455,14 @@ export function App() {
 
 ### 4.2 Navigation
 
-| API | Behaviour |
-|---|---|
-| `<Link href replace state scroll activeClass exact class onClick ref ...>` | An `<a>` that navigates without reloading. `replace` replaces the history entry; `state` and `scroll` are passed to `navigate`. Adds `activeClass` (and `aria-current="page"`) when it matches; `exact` requires the same path. External links are not intercepted and unsafe URLs are blocked. Other props go to the anchor. |
-| `navigate(to, { replace, state, scroll })` | `to` is a string (`"/users/2"`, `"?page=2"`, `"#section"`, relative paths) or `{ path?, query?, hash? }`. `scroll` (default true) scrolls to the top when the path changes. |
-| `setQuery(updates, options)` | Merges `updates` into the query string (a `null` value removes the key). Pass `{ replace: true }` for things like typing in a search box. |
-| `router` | Reactive getters: `router.path`, `router.query` (frozen object; repeated keys become arrays), `router.hash`, `router.params` (innermost `<Routes>`), `router.state`, `router.mode`. **Read them inside functions** (`{() => router.query.q}`). Also `router.navigate`, `setQuery`, `back`, `forward`, `go`, `href`, `isActive`, `matchPath`. |
-| `href(to)`, `isActive(to, { exact })`, `matchPath(pattern, path)` | Build a URL, test the current location, match a pattern (returns params or `null`). |
-| `parseQuery(search)`, `stringifyQuery(obj)` | Query string helpers. |
+| API                                                                        | Behaviour                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<Link href replace state scroll activeClass exact class onClick ref ...>` | An `<a>` that navigates without reloading. `replace` replaces the history entry; `state` and `scroll` are passed to `navigate`. Adds `activeClass` (and `aria-current="page"`) when it matches; `exact` requires the same path. External links are not intercepted and unsafe URLs are blocked. Other props go to the anchor.                |
+| `navigate(to, { replace, state, scroll })`                                 | `to` is a string (`"/users/2"`, `"?page=2"`, `"#section"`, relative paths) or `{ path?, query?, hash? }`. `scroll` (default true) scrolls to the top when the path changes.                                                                                                                                                                  |
+| `setQuery(updates, options)`                                               | Merges `updates` into the query string (a `null` value removes the key). Pass `{ replace: true }` for things like typing in a search box.                                                                                                                                                                                                    |
+| `router`                                                                   | Reactive getters: `router.path`, `router.query` (frozen object; repeated keys become arrays), `router.hash`, `router.params` (innermost `<Routes>`), `router.state`, `router.mode`. **Read them inside functions** (`{() => router.query.q}`). Also `router.navigate`, `setQuery`, `back`, `forward`, `go`, `href`, `isActive`, `matchPath`. |
+| `href(to)`, `isActive(to, { exact })`, `matchPath(pattern, path)`          | Build a URL, test the current location, match a pattern (returns params or `null`).                                                                                                                                                                                                                                                          |
+| `parseQuery(search)`, `stringifyQuery(obj)`                                | Query string helpers.                                                                                                                                                                                                                                                                                                                        |
 
 The router scrolls to the top when the path changes, but it does not scroll to `#anchor` targets, manage
 scroll restoration (the browser's default applies) or move focus on navigation. Add that yourself when you
@@ -459,7 +483,10 @@ function Home() {
 // A route with `load` gets `data`, a resource for <AsyncView>
 function User({ params, data }) {
   return (
-    <AsyncView resource={data} failed={(e) => <p id="user-error">{e.message}</p>}>
+    <AsyncView
+      resource={data}
+      failed={(e) => <p id="user-error">{e.message}</p>}
+    >
       {(user) => (
         <h1 id="user">
           {user.name} (#{params.id})
@@ -476,9 +503,13 @@ function Search() {
       <input
         id="q"
         value={() => router.query.q ?? ""}
-        onInput={(e) => setQuery({ q: e.target.value || null }, { replace: true })}
+        onInput={(e) =>
+          setQuery({ q: e.target.value || null }, { replace: true })
+        }
       />
-      <p id="results">{() => `Searching for: ${router.query.q ?? "nothing"}`}</p>
+      <p id="results">
+        {() => `Searching for: ${router.query.q ?? "nothing"}`}
+      </p>
     </div>
   );
 }
@@ -489,7 +520,8 @@ export const routes = {
     component: User,
     load: async ({ params }) => {
       const user = users[params.id];
-      if (!user) throw Object.assign(new Error("No such user"), { status: 404 });
+      if (!user)
+        throw Object.assign(new Error("No such user"), { status: 404 });
       return user;
     },
   },
@@ -501,10 +533,18 @@ export function App() {
   return (
     <div>
       <nav>
-        <Link href="/" exact activeClass="active">Home</Link>{" "}
-        <Link href="/users/1" activeClass="active">Ada</Link>{" "}
-        <Link href="/users/2" activeClass="active">Grace</Link>{" "}
-        <Link href="/search" activeClass="active">Search</Link>
+        <Link href="/" exact activeClass="active">
+          Home
+        </Link>{" "}
+        <Link href="/users/1" activeClass="active">
+          Ada
+        </Link>{" "}
+        <Link href="/users/2" activeClass="active">
+          Grace
+        </Link>{" "}
+        <Link href="/search" activeClass="active">
+          Search
+        </Link>
       </nav>
       <main>
         <Routes routes={routes} fallback={() => <p id="nf">Not found</p>} />
@@ -523,11 +563,13 @@ A route with `load` has its data loaded for it. The component receives `data`, a
 `<AsyncView>`.
 
 ```jsx
-import { Routes } from "@dom-router";
-import { AsyncView } from "@dom-async";
+import { Routes } from "bungee/router";
+import { AsyncView } from "bungee";
 
 function Post({ params, data }) {
-  return <AsyncView resource={data}>{(post) => <h1>{post.title}</h1>}</AsyncView>;
+  return (
+    <AsyncView resource={data}>{(post) => <h1>{post.title}</h1>}</AsyncView>
+  );
 }
 
 export const routes = {
@@ -572,7 +614,8 @@ export const view = <Routes routes={routes} />;
 
 `<AsyncView resource pending failed stable>{(data, result) => node}</AsyncView>`
 
-- `pending`: a function or node shown while pending. `failed(error, result)`: a function (or a string)
+- `pending`: a function or node shown while pending.
+- `failed(error, result)`: a function (or a string)
   shown on error; default is the error message.
 - By default the children function re-runs for every new result. With `stable`, it runs once per
   branch and receives read-only signals instead of values (`data.val`, `result.val`), which keeps DOM
@@ -625,7 +668,7 @@ export function App() {
 
 ## 6. Context, head and static HTML
 
-### 6.1 Context (`@dom-context`)
+### 6.1 Context (`bungee`)
 
 For app-wide things (current user, theme, locale, a service) without module-level state. Each
 provider has its own value, so two subtrees, two tests or two server requests never share one.
@@ -650,7 +693,10 @@ Theme.displayName = "Theme";
 // The child of a provider must be a function, so it is created inside the provider
 function ThemeProvider({ children }) {
   const mode = state("light");
-  const theme = { mode, toggle: () => (mode.val = mode.val === "light" ? "dark" : "light") };
+  const theme = {
+    mode,
+    toggle: () => (mode.val = mode.val === "light" ? "dark" : "light"),
+  };
   return <Theme.Provider value={theme}>{children}</Theme.Provider>;
 }
 
@@ -677,12 +723,9 @@ export function App() {
 }
 ```
 
-### 6.2 Document head (`@dom-head`)
+### 6.2 Document head (`bungee`)
 
-`<Head title titleTemplate meta link jsonLd />` sets `<title>`, `<meta>`, `<link>` and JSON-LD. Every
-prop may be a function. `<Head>` renders nothing and can be anywhere. Several can exist: for the same
-tag, the one created last wins (a page overrides the app's defaults) and its tags disappear when it is
-removed. `titleTemplate` uses `%s`. Meta/link entries are identified by `name`, `property`,
+`<Head title titleTemplate meta link jsonLd />` sets `<title>`, `<meta>`, `<link>` and JSON-LD. Every prop may be a function. `<Head>` renders nothing and can be anywhere. Several can exist: for the same tag, the one created last wins (a page overrides the app's defaults) and its tags disappear when it is removed. `titleTemplate` uses `%s`. Meta/link entries are identified by `name`, `property`,
 `http-equiv`, `itemprop` or `rel` (or a `key` field). Attribute values are escaped, event-handler
 attributes and `javascript:` URLs are dropped.
 
@@ -700,7 +743,10 @@ export function App() {
         title="Site"
         meta={[{ name: "description", content: "Default description" }]}
       />
-      <button id="toggle" onClick={() => (page.val = page.val === "home" ? "post" : "home")}>
+      <button
+        id="toggle"
+        onClick={() => (page.val = page.val === "home" ? "post" : "home")}
+      >
         toggle
       </button>
       {/* While this is mounted, its tags win; when it goes away the defaults come back */}
@@ -718,19 +764,20 @@ export function App() {
 }
 ```
 
-### 6.3 Static HTML islands (`@dom-html`)
+### 6.3 Static HTML islands (`bungee`)
 
-`<StaticIsland html tag class ref ... />` renders a string of **trusted** HTML as the content of one
-element (default `div`): a markdown article, a CMS field. Props go to the element (`class`, `id`,
-`onClick` as event delegation for what is inside). `html` may be a function for a reactive island. The
-content has no bindings. During hydration the server's markup is kept as is. It is not URL-checked
-and `<img onerror>` would run, so sanitize anything a visitor can write. This is the replacement for
-`dangerouslySetInnerHTML`.
+`<StaticIsland html tag class ref ... />` renders a string of **trusted** HTML as the content of one element (default `div`): a markdown article, a CMS field. Props go to the element (`class`, `id`, `onClick` as event delegation for what is inside). `html` may be a function for a reactive island. The content has no bindings. During hydration the server's markup is kept as is. It is not URL-checked and `<img onerror>` would run, so sanitize anything a visitor can write. This is the replacement for `dangerouslySetInnerHTML`.
 
 ```jsx
-import { StaticIsland } from "@dom-html";
+import { StaticIsland } from "bungee";
 
-export const post = <StaticIsland tag="article" class="prose" html="<p>Rendered <em>markdown</em></p>" />;
+export const post = (
+  <StaticIsland
+    tag="article"
+    class="prose"
+    html="<p>Rendered <em>markdown</em></p>"
+  />
+);
 ```
 
 ---
@@ -756,7 +803,11 @@ export function App() {
         Count: {() => count.val} (doubled: {() => doubled.val})
       </p>
       {/* Reactive attributes: a function value. Events: onClick, onInput, ... */}
-      <button id="dec" disabled={() => count.val <= 0} onClick={() => count.val--}>
+      <button
+        id="dec"
+        disabled={() => count.val <= 0}
+        onClick={() => count.val--}
+      >
         -
       </button>
       <button id="inc" onClick={() => count.val++}>
@@ -782,7 +833,9 @@ export function App() {
   let nextId = 1; // plain variables are fine for things that never show on screen
 
   const visible = derived(() =>
-    todos.val.filter((t) => filter.val === "all" || (filter.val === "done") === t.done),
+    todos.val.filter(
+      (t) => filter.val === "all" || (filter.val === "done") === t.done,
+    ),
   );
   const openCount = derived(() => todos.val.filter((t) => !t.done).length);
 
@@ -794,7 +847,9 @@ export function App() {
     text.val = "";
   };
   const toggle = (id) =>
-    (todos.val = todos.val.map((t) => (t.id === id ? { ...t, done: !t.done } : t)));
+    (todos.val = todos.val.map((t) =>
+      t.id === id ? { ...t, done: !t.done } : t,
+    ));
   const remove = (id) => (todos.val = todos.val.filter((t) => t.id !== id));
 
   return (
@@ -812,10 +867,18 @@ export function App() {
       <p id="count">{() => `${openCount.val} open`}</p>
       <ul id="list">
         {/* by = stable key. A row is rebuilt only when its item object is replaced. */}
-        <For each={visible} by={(t) => t.id} fallback={() => <li class="empty">Nothing here</li>}>
+        <For
+          each={visible}
+          by={(t) => t.id}
+          fallback={() => <li class="empty">Nothing here</li>}
+        >
           {(t) => (
             <li class={t.done ? "done" : ""}>
-              <input type="checkbox" checked={t.done} onChange={() => toggle(t.id)} />
+              <input
+                type="checkbox"
+                checked={t.done}
+                onChange={() => toggle(t.id)}
+              />
               <span>{t.title}</span>
               <button class="remove" onClick={() => remove(t.id)}>
                 x
@@ -826,7 +889,10 @@ export function App() {
       </ul>
       <nav>
         {["all", "open", "done"].map((f) => (
-          <button class={() => (filter.val === f ? "on" : "")} onClick={() => (filter.val = f)}>
+          <button
+            class={() => (filter.val === f ? "on" : "")}
+            onClick={() => (filter.val = f)}
+          >
             {f}
           </button>
         ))}
@@ -863,10 +929,20 @@ export function App() {
   return (
     <form id="signup" onSubmit={submit}>
       <label htmlFor="name">Name</label>
-      <input id="name" value={() => name.val} onInput={(e) => (name.val = e.target.value)} />
-      <small class="err" id="name-error">{() => errors.val.name ?? ""}</small>
+      <input
+        id="name"
+        value={() => name.val}
+        onInput={(e) => (name.val = e.target.value)}
+      />
+      <small class="err" id="name-error">
+        {() => errors.val.name ?? ""}
+      </small>
 
-      <select id="plan" value={() => plan.val} onChange={(e) => (plan.val = e.target.value)}>
+      <select
+        id="plan"
+        value={() => plan.val}
+        onChange={(e) => (plan.val = e.target.value)}
+      >
         <option value="free">Free</option>
         <option value="pro">Pro</option>
       </select>
@@ -880,13 +956,21 @@ export function App() {
         />{" "}
         I agree
       </label>
-      <small class="err" id="agree-error">{() => errors.val.agree ?? ""}</small>
+      <small class="err" id="agree-error">
+        {() => errors.val.agree ?? ""}
+      </small>
 
       <button type="submit" disabled={() => !valid.val}>
         Sign up
       </button>
       {/* A function child may return a node, text, an array, or null/false for nothing */}
-      {() => submitted.val && <p id="done">Welcome {submitted.val.name} ({submitted.val.plan})</p>}
+      {() =>
+        submitted.val && (
+          <p id="done">
+            Welcome {submitted.val.name} ({submitted.val.plan})
+          </p>
+        )
+      }
     </form>
   );
 }
@@ -895,7 +979,7 @@ export function App() {
 ### 7.4 Lifecycle: `onMount`, cleanup, refs, effects, conditional mounting
 
 ```jsx
-import { state, effect, onMount, isServer } from "@dom-lib";
+import { state, effect, onMount } from "@dom-lib";
 
 function Ticker() {
   const ticks = state(0);
@@ -905,14 +989,13 @@ function Ticker() {
   onMount(() => {
     input.current.focus();
     const id = setInterval(() => ticks.val++, 1000);
-    return () => clearInterval(id); // cleanup: runs when the component is removed
-  });
-
-  // effect() runs at once and again whenever state it reads changes. It also runs on the
-  // server, so guard browser-only work.
-  effect(() => {
-    const n = ticks.val;
-    if (!isServer()) document.title = `ticks: ${n}`;
+    const disposeTitle = effect(() => {
+      document.title = `ticks: ${ticks.val}`;
+    });
+    return () => {
+      clearInterval(id);
+      disposeTitle();
+    }; // cleanup: runs when the component is removed
   });
 
   return (
@@ -947,24 +1030,16 @@ See section 5 (`fetch.jsx`), 4.3 (`router-app.jsx`), 6.1 (`context.jsx`) and 6.2
 One-shot server rendering plus **one hydration step**. No streaming, no partial or lazy hydration.
 
 **How it works.** The server runs your components against a small DOM (linkedom) and serializes it.
-Each element gets a `data-hk` id (removed again during hydration) and reactive regions and lists are
-bracketed by comment markers. In the browser, `hydrate()` runs the **same render function** against
-that markup and claims the existing nodes instead of creating them, so nothing is replaced; only
-listeners, refs and bindings are attached. If the markup does not match what the app renders, the
-library warns (`hydrate(): the server markup does not match what the app renders; rendering from
-scratch.`), clears the container and renders from scratch.
+Each element gets a `data-hk` id (removed again during hydration) and reactive regions and lists are bracketed by comment markers. In the browser, `hydrate()` runs the **same render function** against that markup and claims the existing nodes instead of creating them, so nothing is replaced; only listeners, refs and bindings are attached. If the markup does not match what the app renders, the library warns (`hydrate(): the server markup does not match what the app renders; rendering from scratch.`), clears the container and renders from scratch.
 
 ### 8.1 API
 
-| API | Where | Behaviour |
-|---|---|---|
-| `renderToString(render, { url, data })` from `@dom-server` | server | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App />`. `url` is the request URL (path and query). `data` is any JSON-safe object, readable with `getSSRData()`. |
-| `serializeSSRData(data)` | server | `<script>window.__SSR_DATA__=...</script>`, escaped so it cannot break out of the tag. Put it before your client script. |
-| `hydrate(container, render, options?)` from `@dom-lib` | browser | Attaches the app to the server's markup; returns a `dispose` function. Synchronous: listeners are attached when it returns. `options` go to `createRoot` (`onError`). |
-| `getSSRData()` | both | The `data` object: on the server the one given to `renderToString`, in the browser the one from `window.__SSR_DATA__`. `undefined` when there is none. |
-| `getSSRContext()` | server | During a server render: `{ url, data, status, redirect }`; set `status` to change the response status. `null` elsewhere. |
-| `isServer()` / `isHydrating()` | both | True while the server renders / during `hydrate()`'s render pass. |
-| `loadRouteData(routes, url, { base, timeout, onError })` from `@dom-router` | server | Runs the loader of the route that `url` matches, before rendering, and returns `{ routes: { ... } }` to merge into `data`. Section 4.4. |
+| API                                                                           | Where   | Behaviour                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderToString(render, { url, data })` from `bungee/server`                  | server  | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App data={data} />`. `url` is the request URL (path and query). `data` is any JSON-safe object that the render function can close over. |
+| `serializeSSRData(data)`                                                      | server  | `<script>window.__SSR_DATA__=...</script>`, escaped so it cannot break out of the tag. Put it before your client script.                                                                                                                                 |
+| `hydrate(container, render, options?)` from `bungee`                          | browser | Attaches the app to the server's markup; returns a `dispose` function. Synchronous: listeners are attached when it returns. `options` go to `createRoot` (`onError`).                                                                                    |
+| `loadRouteData(routes, url, { base, timeout, onError })` from `bungee/router` | server  | Runs the loader of the route that `url` matches, before rendering, and returns `{ routes: { ... } }` to merge into `data`. Section 4.4.                                                                                                                  |
 
 `renderToString` result: `redirect` is a URL when a route redirect (or `navigate()`) happened (answer with a
 302); `status` is 200, 404 when no route matched or a loader error had a 4xx status, or what you set.
@@ -977,18 +1052,21 @@ test suite: the server's HTML is hydrated with the client entry exactly as writt
 `app.jsx`
 
 ```jsx
-import { state, onMount, getSSRData } from "@dom-lib";
+import { state, onMount } from "@dom-lib";
 import { Head } from "@dom-head";
 
-export function App() {
+export function App({ data }) {
   const count = state(0);
   const ready = state(false);
-  const user = getSSRData()?.user ?? "guest"; // the same object on the server and in the browser
+  const user = data?.user ?? "guest"; // the same object on the server and in the browser
   onMount(() => (ready.val = true)); // browser only
 
   return (
     <main>
-      <Head title={`Hello ${user}`} meta={[{ name: "description", content: "SSR example" }]} />
+      <Head
+        title={`Hello ${user}`}
+        meta={[{ name: "description", content: "SSR example" }]}
+      />
       <h1>Hello {user}</h1>
       <button id="inc" onClick={() => count.val++}>
         Clicked {() => count.val} times
@@ -1006,7 +1084,10 @@ import { renderToString, serializeSSRData } from "@dom-server";
 import { App } from "./app";
 
 export function render(url, data) {
-  const { html, head, redirect, status } = renderToString(() => <App />, { url, data });
+  const { html, head, redirect, status } = renderToString(
+    () => <App data={data} />,
+    { url, data },
+  );
   return { html, head, redirect, status, dataScript: serializeSSRData(data) };
 }
 ```
@@ -1018,7 +1099,8 @@ import { hydrate } from "@dom-lib";
 import { App } from "./app";
 
 // Same render function as the server. Synchronous: listeners are attached when it returns.
-hydrate(document.getElementById("app"), () => <App />);
+const data = window.__SSR_DATA__ ?? {};
+hydrate(document.getElementById("app"), () => <App data={data} />);
 ```
 
 ### 8.3 A complete project (Vite + Express)
@@ -1051,11 +1133,17 @@ function replacers (a string replacement would expand `$&` and `$'` found in you
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+    />
     <!--ssr-head-->
   </head>
   <body>
+    <!-- for index.js -->
     <div id="app"><!--ssr-outlet--></div>
     <!--ssr-data-->
+    <!-- <script type="module" src="src/main.jsx"></script> -->
     <script type="module" src="/src/server/entry-client.jsx"></script>
   </body>
 </html>
@@ -1082,11 +1170,17 @@ if (isProd) {
   app.use(express.static(path.join(root, "dist/client"), { index: false }));
 } else {
   const { createServer } = await import("vite");
-  vite = await createServer({ root, server: { middlewareMode: true }, appType: "custom" });
+  vite = await createServer({
+    root,
+    server: { middlewareMode: true },
+    appType: "custom",
+  });
   app.use(vite.middlewares);
 }
 
-const prodTemplate = isProd ? fs.readFileSync(path.join(root, "dist/client/index.html"), "utf8") : "";
+const prodTemplate = isProd
+  ? fs.readFileSync(path.join(root, "dist/client/index.html"), "utf8")
+  : "";
 const prodEntry = isProd ? await import("./dist/server/entry-server.js") : null;
 
 app.use(async (req, res) => {
@@ -1097,18 +1191,31 @@ app.use(async (req, res) => {
       template = prodTemplate;
       entry = prodEntry;
     } else {
-      template = await vite.transformIndexHtml(url, fs.readFileSync(path.join(root, "index.html"), "utf8"));
+      template = await vite.transformIndexHtml(
+        url,
+        fs.readFileSync(path.join(root, "index.html"), "utf8"),
+      );
       entry = await vite.ssrLoadModule("/src/server/entry-server.jsx");
     }
     // Fetch what the page needs before rendering (rendering itself is synchronous). `data` is
     // passed to render(), read in components with getSSRData(), and sent to the browser in the page,
     // so hydration starts from the same values. Keep it JSON-safe and free of secrets.
     // `origin` builds absolute URLs (canonical, og:url); set SITE_URL, or trust the proxy headers
-    const origin = process.env.SITE_URL ?? `${req.protocol}://${req.get("host")}`;
-    const data = { ...(await entry.load(url)), renderedAt: new Date().toISOString(), origin };
-    const { html, head, redirect, status, dataScript } = entry.render(url, data);
+    const origin =
+      process.env.SITE_URL ?? `${req.protocol}://${req.get("host")}`;
+    const data = {
+      ...(await entry.load(url)),
+      renderedAt: new Date().toISOString(),
+      origin,
+    };
+    const { html, head, redirect, status, dataScript } = entry.render(
+      url,
+      data,
+    );
     if (head === undefined) {
-      console.warn("render() returned no `head`: return it from entry-server.jsx (renderToString gives it) and use the current ui-server-cla.js");
+      console.warn(
+        "render() returned no `head`: return it from entry-server.jsx (renderToString gives it) and use the current ui-server-cla.js",
+      );
     }
     if (redirect) return res.redirect(302, redirect);
     res
@@ -1130,25 +1237,37 @@ app.use(async (req, res) => {
   }
 });
 
-app.listen(port, () => console.log(`http://localhost:${port} (${isProd ? "production" : "dev"})`));
+app.listen(port, () =>
+  console.log(`http://localhost:${port} (${isProd ? "production" : "dev"})`),
+);
 ```
 
 `package.json`
 
 ```json
 {
-  "name": "ssr-ui",
-  "private": true,
+  "name": "jsx",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
   "type": "module",
   "scripts": {
-    "dev": "node server.js",
-    "build": "npm run build:client && npm run build:server",
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview",
+    "build:lib": "vite build --config vite.lib.config.js",
+    "NOOP": "",
+    "NOOP2": "",
+    "ssr": "node server.js",
+    "build:ssr": "npm run build:client && npm run build:server",
     "build:client": "vite build --outDir dist/client",
     "build:server": "vite build --ssr src/server/entry-server.jsx --outDir dist/server",
     "start": "NODE_ENV=production node server.js",
     "test": "bash tests/run.sh",
     "test:e2e": "bash tests/e2e.sh"
   },
+  "author": "Akshay B",
+  "license": "ISC",
   "dependencies": {
     "express": "^5.3.0",
     "linkedom": "^0.18.15"
@@ -1156,7 +1275,7 @@ app.listen(port, () => console.log(`http://localhost:${port} (${isProd ? "produc
   "devDependencies": {
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
-    "vite": "^8.4.2"
+    "vite": "^8.3.6"
   }
 }
 ```
@@ -1185,7 +1304,10 @@ import { routes } from "./routes";
 export const load = (url) => loadRouteData(routes, url);
 
 export function render(url, data) {
-  const { html, head, redirect, status } = renderToString(() => <App />, { url, data });
+  const { html, head, redirect, status } = renderToString(() => <App />, {
+    url,
+    data,
+  });
   return { html, head, redirect, status, dataScript: serializeSSRData(data) };
 }
 ```
@@ -1206,7 +1328,13 @@ const About = lazy(() => import("./About.jsx"), {
 // loaders before rendering (loadRouteData). `load` gets { params, query, search, signal } and its
 // result reaches the component as `data`.
 export const routes = {
-  "/": { component: Home, load: ({ signal }) => fetchPosts(signal) },
+  // "/": { component: Home, load: ({ signal }) => fetchPosts(signal) },
+  "/": {
+    component: Home,
+    load: async ({ signal }) =>
+      // Dont send body etc, for list id and title are enough
+      (await fetchPosts(signal)).map(({ id, title }) => ({ id, title })),
+  },
   "/posts/:id": {
     component: Post,
     // Everything the page needs, ready to render: the body as HTML for the island, the summary for <Head>
@@ -1252,7 +1380,8 @@ export function App() {
   // The origin builds absolute URLs (canonical, og:url): sent by the server, else the browser's
   const site = {
     name: "Posts blog",
-    origin: data.origin ?? (typeof location === "undefined" ? "" : location.origin),
+    origin:
+      data.origin ?? (typeof location === "undefined" ? "" : location.origin),
   };
   onMount(() => (ready.val = true));
 
@@ -1265,20 +1394,31 @@ export function App() {
             titleTemplate={`%s · ${site.name}`}
             title={site.name}
             meta={[
-              { name: "description", content: "A demo blog rendered on the server and hydrated in the browser." },
+              {
+                name: "description",
+                content:
+                  "A demo blog rendered on the server and hydrated in the browser.",
+              },
               { property: "og:site_name", content: site.name },
             ]}
           />
           <nav>
-            <Link href="/" exact>Home</Link> · <Link href="/about">About</Link>
+            <Link href="/" exact>
+              Home
+            </Link>{" "}
+            · <Link href="/about">About</Link>
           </nav>
           <main>
             <Routes routes={routes} fallback={() => <p>Page not found.</p>} />
           </main>
           <footer>
-            <button id="like" onClick={() => likes.val++}>Like {() => likes.val}</button>{" "}
+            <button id="like" onClick={() => likes.val++}>
+              Like {() => likes.val}
+            </button>{" "}
             <span id="js">{() => (ready.val ? "JS is on" : "no JS yet")}</span>
-            {data.renderedAt && <small id="at"> · server render: {data.renderedAt}</small>}
+            {data.renderedAt && (
+              <small id="at"> · server render: {data.renderedAt}</small>
+            )}
           </footer>
         </div>
       )}
@@ -1304,12 +1444,17 @@ export function Home({ data }) {
   const site = useContext(Site); // set by the provider in App.jsx, no props needed
   return (
     <section>
-      <Head title="All posts" link={[{ rel: "canonical", href: `${site.origin}/` }]} />
+      <Head
+        title="All posts"
+        link={[{ rel: "canonical", href: `${site.origin}/` }]}
+      />
       <h1>Posts</h1>
       <AsyncView
         resource={data}
         pending={() => <p id="loading">Loading posts…</p>}
-        failed={(error) => <p id="failed">Could not load posts: {error.message}</p>}
+        failed={(error) => (
+          <p id="failed">Could not load posts: {error.message}</p>
+        )}
       >
         {(list) => (
           <ul id="posts">
@@ -1329,7 +1474,10 @@ export function Home({ data }) {
 
 const NoSuchPost = () => (
   <>
-    <Head title="Post not found" meta={[{ name: "robots", content: "noindex" }]} />
+    <Head
+      title="Post not found"
+      meta={[{ name: "robots", content: "noindex" }]}
+    />
     <p id="missing">No such post.</p>
   </>
 );
@@ -1342,7 +1490,11 @@ export function Post({ data }) {
       pending={() => <p id="loading">Loading post…</p>}
       // A 404 from the loader is sent with the page, and the server answers 404 too
       failed={(error) =>
-        error.status === 404 ? <NoSuchPost /> : <p id="failed">Could not load the post: {error.message}</p>
+        error.status === 404 ? (
+          <NoSuchPost />
+        ) : (
+          <p id="failed">Could not load the post: {error.message}</p>
+        )
       }
     >
       {(page) => (
@@ -1353,9 +1505,14 @@ export function Post({ data }) {
               { name: "description", content: page.description },
               { property: "og:type", content: "article" },
               { property: "og:title", content: page.title },
-              { property: "og:url", content: `${site.origin}/posts/${page.id}` },
+              {
+                property: "og:url",
+                content: `${site.origin}/posts/${page.id}`,
+              },
             ]}
-            link={[{ rel: "canonical", href: `${site.origin}/posts/${page.id}` }]}
+            link={[
+              { rel: "canonical", href: `${site.origin}/posts/${page.id}` },
+            ]}
             jsonLd={{
               "@context": "https://schema.org",
               "@type": "BlogPosting",
@@ -1393,11 +1550,15 @@ export function Post({ data }) {
 import { getSSRData } from "@dom-lib";
 
 // `API_URL` overrides the base on the server (tests, a local mirror); the browser uses the default
-const API = globalThis.process?.env?.API_URL ?? "https://jsonplaceholder.typicode.com";
+const API =
+  globalThis.process?.env?.API_URL ?? "https://jsonplaceholder.typicode.com";
 
 async function getJson(path, signal) {
   const res = await fetch(API + path, { signal });
-  if (!res.ok) throw Object.assign(new Error(`${res.status} ${path}`), { status: res.status });
+  if (!res.ok)
+    throw Object.assign(new Error(`${res.status} ${path}`), {
+      status: res.status,
+    });
   return res.json();
 }
 
@@ -1415,7 +1576,8 @@ export const fetchPost = async (id, signal) => {
 export const pageData = () => getSSRData() ?? {};
 
 // A one-line summary of a text for <meta name="description">
-export const summary = (text, max = 160) => String(text).replace(/\s+/g, " ").trim().slice(0, max);
+export const summary = (text, max = 160) =>
+  String(text).replace(/\s+/g, " ").trim().slice(0, max);
 
 // API text is untrusted: escape it before it goes through <StaticIsland>
 export const toHtml = (text) =>
@@ -1440,10 +1602,11 @@ Site.displayName = "Site";
 ### 8.4 Rules for code that is rendered on the server
 
 1. **No browser APIs during render.** `window`, `localStorage`, `matchMedia`, `navigator` and `Date.now()`
-   based output do not exist or differ on the server. Put them in `onMount`, or guard with `isServer()`.
+   based output do not exist or differ on the server. Put them in `onMount`.
    `effect()` also runs on the server (it is the binding primitive); `onMount` and `ref` do not.
-2. **Both sides must start from the same state.** Derive initial state from `getSSRData()`, never from
-   the clock, randomness, window size, or storage. Change it afterwards in `onMount`.
+2. **Both sides must start from the same state.** Pass the same JSON-safe data to both render
+   functions, never derive it from the clock, randomness, window size, or storage. Change it
+   afterwards in `onMount`.
 3. **Create state inside components or the render function.** Module-level state is shared by every
    request on the server. Module-level JSX/elements (`const logo = <svg/>`) have no server
    counterpart and force the from-scratch render.
@@ -1451,7 +1614,7 @@ Site.displayName = "Site";
 5. **`lazy()` components and `asyncState` are not resolved on the server.** They render their fallback
    or pending state there, hydration renders the same, and they load in the browser afterwards. Content
    that must be in the HTML (for search engines) must not be lazy and must come from route loaders or
-   `getSSRData()`. Put a lazy page's `<Head>` outside the lazy part.
+   the data passed to the render function. Put a lazy page's `<Head>` outside the lazy part.
 6. **Static text is trusted during hydration**: a difference in plain text is not detected. Reactive
    text and attributes are corrected.
 7. **Use history-mode routing** (a server never sees the `#hash`). Write `<tbody>` explicitly in
@@ -1468,28 +1631,28 @@ Site.displayName = "Site";
 
 ## 9. Coming from React: translation table and pitfalls
 
-| React | This library |
-|---|---|
-| `useState(x)` | `state(x)`; read and write `.val` inside functions |
-| `useMemo(fn, deps)` | `derived(() => ...)` (dependencies are automatic) |
-| `useEffect(fn, deps)` | `effect(() => ...)` (automatic dependencies, no array). Browser-only work: `onMount` |
-| effect cleanup `return () => ...` | `onCleanup(fn)` inside an effect or component; or return a function from `onMount` |
-| `useRef` | `{ current: null }` passed as `ref`, or a callback ref |
-| `useCallback`, `React.memo` | Not needed: components run once |
-| `{cond && <X />}` | `{() => cond.val && <X />}` |
-| `{items.map(...)}` with `key` | `<For each={items} by={(i) => i.id}>{(item) => ...}</For>` |
-| `onChange` on a text input | `onInput` (native `change` fires on blur) |
-| controlled input `value` + `onChange` | `value={() => s.val}` + `onInput` |
-| `className`, `style={{...}}` | `class` (or `className`) as a string; `style` object or string |
-| `dangerouslySetInnerHTML` | `<StaticIsland html={...} />` |
-| `createContext`/`useContext`/`<Ctx.Provider>` | same names; the provider child must be a function |
-| `<Suspense>`, `React.lazy` | `lazy()` with `fallback`; `<AsyncView pending>` for data |
-| error boundary | none; `createRoot(fn, { onError })` receives effect/region errors |
-| portals | none |
-| `react-router` | `@dom-router`: `<Routes>`, `<Link>`, `navigate`, `router` |
-| React Query / `use(promise)` | `asyncState` + `<AsyncView>`, or route `load` |
-| `react-helmet` | `<Head>` |
-| props change, child re-renders | Props are plain values. Pass states or functions for reactive data |
+| React                                         | This library                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `useState(x)`                                 | `state(x)`; read and write `.val` inside functions                                   |
+| `useMemo(fn, deps)`                           | `derived(() => ...)` (dependencies are automatic)                                    |
+| `useEffect(fn, deps)`                         | `effect(() => ...)` (automatic dependencies, no array). Browser-only work: `onMount` |
+| effect cleanup `return () => ...`             | `onCleanup(fn)` inside an effect or component; or return a function from `onMount`   |
+| `useRef`                                      | `{ current: null }` passed as `ref`, or a callback ref                               |
+| `useCallback`, `React.memo`                   | Not needed: components run once                                                      |
+| `{cond && <X />}`                             | `{() => cond.val && <X />}`                                                          |
+| `{items.map(...)}` with `key`                 | `<For each={items} by={(i) => i.id}>{(item) => ...}</For>`                           |
+| `onChange` on a text input                    | `onInput` (native `change` fires on blur)                                            |
+| controlled input `value` + `onChange`         | `value={() => s.val}` + `onInput`                                                    |
+| `className`, `style={{...}}`                  | `class` (or `className`) as a string; `style` object or string                       |
+| `dangerouslySetInnerHTML`                     | `<StaticIsland html={...} />`                                                        |
+| `createContext`/`useContext`/`<Ctx.Provider>` | same names; the provider child must be a function                                    |
+| `<Suspense>`, `React.lazy`                    | `lazy()` with `fallback`; `<AsyncView pending>` for data                             |
+| error boundary                                | none; `createRoot(fn, { onError })` receives effect/region errors                    |
+| portals                                       | none                                                                                 |
+| `react-router`                                | `bungee/router`: `<Routes>`, `<Link>`, `navigate`, `router`                          |
+| React Query / `use(promise)`                  | `asyncState` + `<AsyncView>`, or route `load`                                        |
+| `react-helmet`                                | `<Head>`                                                                             |
+| props change, child re-renders                | Props are plain values. Pass states or functions for reactive data                   |
 
 Pitfalls that produce wrong code most often:
 
@@ -1511,26 +1674,26 @@ Pitfalls that produce wrong code most often:
 
 ## 10. Errors and warnings
 
-| Message (start) | Cause | Fix |
-|---|---|---|
-| `onCleanup/effect called outside an owner ...: this cleanup will never run.` | An effect/derived/cleanup was created with no scope (event handler, timer, module level). | Create it in a component or `createRoot`; or capture `getOwner()` and use `runWithOwner`. |
-| `derived: circular dependency detected` | A `derived` reads itself, directly or through another. | Break the cycle; compute from state, not from the derived. |
-| `<For>: children must be a function (item, index) => node` | Children of `For` is not a function. | `<For each by>{(item) => <li>...</li>}</For>` |
-| ``<For>: `each` must be an array, a state, or a getter function, got ...`` | `each` is `undefined`, `null` or a non-list. | Pass the state, a getter, or an array. |
-| `list(): duplicate key "..." ignored` | `by` returned the same key twice. | Use a unique id. |
-| `<a href>: blocked script URL ...` | A `javascript:` URL in `href`/`src`. | Use an event handler. |
-| `<path> inside <svg> was created as an HTML element. Use xmlns={SVG_NS} ...` | A tag shared with HTML used inside SVG. | Add `xmlns={SVG_NS}`. |
-| `lazy(): module has no component export "default"` | The loaded module lacks the export. | Export default, or set `exportName`. |
-| `Context.Provider: the child must be a function ...` (or `<displayName>.Provider: ...`) | A context provider got non-function children. | `{() => <Child />}` |
-| `useContext(X): no Provider above this component and no default value.` | No provider for a context created without a default (or called outside a render, then the message adds why). | Add the provider; read the context while rendering. |
-| `asyncState(): loader must be a function` / `... must return a promise or AsyncIterable` | Wrong loader. | Pass `async (signal) => ...`. |
-| `AsyncView: children must be a render function` | Missing `(data) => node`. | Pass a function child. |
-| `<Routes>: redirect from "..." leads to the same URL` / `more than N redirects in a row` | Redirect loop in the route table. | Fix the `redirect` targets. |
-| `Route "...": wildcard must be the last segment` | Pattern like `/a/*/b`. | Put the wildcard last. |
-| `configureRouter: unknown mode "..."` | Mode is not `history` or `hash`. | Use one of them. |
-| `Link: blocked unsafe URL ...` | A `javascript:`-style `href`. | Use a normal path or URL. |
-| `hydrate(): the server markup does not match what the app renders; rendering from scratch.` | The first browser render differs from the server's. | Check section 8.4 rules 1 to 3 (clock, randomness, storage, window, module-level state). |
-| `flushSync: an effect re-ran more than 100 times in one update and was paused. ...` | An effect (or one it triggers) keeps writing state that it reads. The effect is paused for the rest of that update and the error is reported once. | Break the loop (read with `untrack`, or guard the write). |
+| Message (start)                                                                                  | Cause                                                                                                                                              | Fix                                                                                       |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `onCleanup/effect called outside an owner ...: this cleanup will never run.`                     | An effect/derived/cleanup was created with no scope (event handler, timer, module level).                                                          | Create it in a component or `createRoot`; or capture `getOwner()` and use `runWithOwner`. |
+| `derived: circular dependency detected`                                                          | A `derived` reads itself, directly or through another.                                                                                             | Break the cycle; compute from state, not from the derived.                                |
+| `<For>: children must be a function (item, index) => node`                                       | Children of `For` is not a function.                                                                                                               | `<For each by>{(item) => <li>...</li>}</For>`                                             |
+| ``<For>: `each` must be an array, a state, or a getter function, got ...``                       | `each` is `undefined`, `null` or a non-list.                                                                                                       | Pass the state, a getter, or an array.                                                    |
+| `list(): duplicate key "..." ignored`                                                            | `by` returned the same key twice.                                                                                                                  | Use a unique id.                                                                          |
+| `<a href>: blocked script URL ...`                                                               | A `javascript:` URL in `href`/`src`.                                                                                                               | Use an event handler.                                                                     |
+| `<path> inside <svg> was created as an HTML element. Use xmlns="http://www.w3.org/2000/svg" ...` | A tag shared with HTML used inside SVG.                                                                                                            | Add the SVG namespace string as `xmlns`.                                                  |
+| `lazy(): module has no component export "default"`                                               | The loaded module lacks the export.                                                                                                                | Export default, or set `exportName`.                                                      |
+| `Context.Provider: the child must be a function ...` (or `<displayName>.Provider: ...`)          | A context provider got non-function children.                                                                                                      | `{() => <Child />}`                                                                       |
+| `useContext(X): no Provider above this component and no default value.`                          | No provider for a context created without a default (or called outside a render, then the message adds why).                                       | Add the provider; read the context while rendering.                                       |
+| `asyncState(): loader must be a function` / `... must return a promise or AsyncIterable`         | Wrong loader.                                                                                                                                      | Pass `async (signal) => ...`.                                                             |
+| `AsyncView: children must be a render function`                                                  | Missing `(data) => node`.                                                                                                                          | Pass a function child.                                                                    |
+| `<Routes>: redirect from "..." leads to the same URL` / `more than N redirects in a row`         | Redirect loop in the route table.                                                                                                                  | Fix the `redirect` targets.                                                               |
+| `Route "...": wildcard must be the last segment`                                                 | Pattern like `/a/*/b`.                                                                                                                             | Put the wildcard last.                                                                    |
+| `configureRouter: unknown mode "..."`                                                            | Mode is not `history` or `hash`.                                                                                                                   | Use one of them.                                                                          |
+| `Link: blocked unsafe URL ...`                                                                   | A `javascript:`-style `href`.                                                                                                                      | Use a normal path or URL.                                                                 |
+| `hydrate(): the server markup does not match what the app renders; rendering from scratch.`      | The first browser render differs from the server's.                                                                                                | Check section 8.4 rules 1 to 3 (clock, randomness, storage, window, module-level state).  |
+| `flushSync: an effect re-ran more than 100 times in one update and was paused. ...`              | An effect (or one it triggers) keeps writing state that it reads. The effect is paused for the rest of that update and the error is reported once. | Break the loop (read with `untrack`, or guard the write).                                 |
 
 ---
 
@@ -1558,7 +1721,9 @@ this way (`tests/guide-test.mjs`).
 ```js
 import { JSDOM } from "jsdom";
 
-const dom = new JSDOM(`<!doctype html><body><div id="root"></div></body>`, { url: "http://localhost/" });
+const dom = new JSDOM(`<!doctype html><body><div id="root"></div></body>`, {
+  url: "http://localhost/",
+});
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
@@ -1570,7 +1735,9 @@ const lib = await import("./build/app-bundle.mjs"); // exports createRoot, appen
 const root = document.getElementById("root");
 lib.createRoot(() => lib.appendChild(root, lib.App({})));
 
-root.querySelector("#inc").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+root
+  .querySelector("#inc")
+  .dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
 lib.flushSync();
 console.log(root.querySelector("#label").textContent);
 ```
@@ -1582,11 +1749,11 @@ console.log(root.querySelector("#label").textContent);
 - [ ] Every value that changes on screen is inside a function (`{() => ...}`, `attr={() => ...}`).
 - [ ] State is replaced, not mutated; `For` gets the state, with a unique `by`.
 - [ ] Text inputs use `value` + `onInput`.
-- [ ] Imports use the aliases (`@dom-lib`, `@dom-router`, `@dom-async`, `@dom-context`, `@dom-head`, `@dom-html`).
+- [ ] Imports use the public entry points (`bungee`, `bungee/router`, `bungee/server`).
 - [ ] Effects, derived and states are created inside components or `createRoot`.
 - [ ] Context providers have a function child; `useContext` runs during render.
-- [ ] Browser-only code is in `onMount` (or behind `isServer()`); nothing reads `window`/`localStorage` while rendering.
-- [ ] Server-rendered apps: initial state comes from `getSSRData()`; page data is JSON-safe; content for search engines is not lazy.
+- [ ] Browser-only code is in `onMount`; nothing reads `window`/`localStorage` while rendering.
+- [ ] Server-rendered apps: initial state comes from the same JSON-safe data passed to both render functions; content for search engines is not lazy.
 - [ ] Client entry uses `hydrate(...)` with the same render function as the server; `index.html` paths start with `/`.
 - [ ] You used only APIs from this document.
 

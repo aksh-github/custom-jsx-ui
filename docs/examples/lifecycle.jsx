@@ -1,4 +1,4 @@
-import { state, effect, onMount, isServer } from "@dom-lib";
+import { state, effect, onMount } from "@dom-lib";
 
 function Ticker() {
   const ticks = state(0);
@@ -8,14 +8,13 @@ function Ticker() {
   onMount(() => {
     input.current.focus();
     const id = setInterval(() => ticks.val++, 1000);
-    return () => clearInterval(id); // cleanup: runs when the component is removed
-  });
-
-  // effect() runs at once and again whenever state it reads changes. It also runs on the
-  // server, so guard browser-only work.
-  effect(() => {
-    const n = ticks.val;
-    if (!isServer()) document.title = `ticks: ${n}`;
+    const disposeTitle = effect(() => {
+      document.title = `ticks: ${ticks.val}`;
+    });
+    return () => {
+      clearInterval(id);
+      disposeTitle();
+    }; // cleanup: runs when the component is removed
   });
 
   return (

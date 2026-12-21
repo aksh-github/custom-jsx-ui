@@ -1,10 +1,10 @@
-import { state, onMount, getSSRData } from "@dom-lib";
+import { state, onMount } from "@dom-lib";
 import { Head } from "@dom-head";
 
-export function App() {
+export function App({ data }) {
   const count = state(0);
   const ready = state(false);
-  const user = getSSRData()?.user ?? "guest"; // the same object on the server and in the browser
+  const user = data?.user ?? "guest"; // the same object on the server and in the browser
   onMount(() => (ready.val = true)); // browser only
 
   return (

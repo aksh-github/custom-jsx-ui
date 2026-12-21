@@ -3,9 +3,9 @@
 Size: about 17k tokens. Sections 4.4, 5, 6 and 8 are only needed for route data loaders, async data,
 context/head/islands and server rendering, so a prompt for a client-only app can leave them out.
 
-This file tells an AI model how to write applications with this UI library (files named `*-cla.js`
-in `src/lib`). It is meant to be given to the model as context (system prompt, project knowledge,
-`AGENTS.md` / `CLAUDE.md`, or pasted at the start of a chat).
+This file tells an AI model how to write applications with the Bungee UI package. It is meant to be
+given to the model as context (system prompt, project knowledge, `AGENTS.md` / `CLAUDE.md`, or
+pasted at the start of a chat).
 
 **Instructions for the model reading this**
 
@@ -17,14 +17,15 @@ in `src/lib`). It is meant to be given to the model as context (system prompt, p
 3. Every complete example in sections 7 and 8 is a real file that the test suite runs. Short
    snippets elsewhere describe behaviour that was checked against the library; blocks marked `text`
    are notes, not code.
-4. Output JSX files with the `.jsx` extension and imports through the aliases in section 2.
+4. Output JSX files with the `.jsx` extension and imports through the public entry points in
+   section 2.
 
 ---
 
 ## 0. Cheat sheet
 
 ```jsx
-import { state, derived, effect, For, onMount, onCleanup, createRoot, appendChild } from "@dom-lib";
+import { state, derived, effect, For, onMount, onCleanup, createRoot, appendChild } from "bungee";
 
 function Demo() {
   const count = state(0); // a value you read and write as .val
@@ -74,8 +75,9 @@ The ten rules that prevent almost every bug:
    (context providers) takes a function child: `<Ctx.Provider value={v}>{() => <Child />}</Ctx.Provider>`.
 9. **Updates are applied in a microtask.** Use `flushSync()` when you need the DOM up to date at once
    (mostly in tests).
-10. **Server rendering: no browser APIs while rendering.** Use `onMount` (never runs on the server),
-    `isServer()`, and derive initial state from `getSSRData()` so both sides start equal.
+10. **Server rendering: no browser APIs while rendering.** Use `onMount` (never runs on the server)
+    and pass the same JSON-safe data into the server and browser render functions so both sides start
+    equal.
 
 ---
 
@@ -101,32 +103,55 @@ The ten rules that prevent almost every bug:
 
 ## 2. Setup
 
-Files and aliases (a Vite project; names match this repository):
+The package exposes only these public entry points:
 
-```text
-src/lib/ui-cla.js            core: state, effects, elements, lists, lazy, SSR hydration   @dom-lib
-src/lib/ui-jsx-cla.js        JSX runtime (jsxImportSource "ui", aliased in vite.config.js)
-src/lib/router-cla.js        router and route data loaders                                @dom-router
-src/lib/async-state-cla.js   asyncState and AsyncView                                     @dom-async
-src/lib/context-cla.js       createContext / useContext / provide                         @dom-context
-src/lib/head-cla.js          <Head>                                                       @dom-head
-src/lib/html-cla.js          <StaticIsland>                                               @dom-html
-src/lib/ui-server-cla.js     renderToString (server only, needs linkedom)                 @dom-server
-src/lib/url-cla.js           internal URL safety helpers
+| Import path | Public APIs |
+| --- | --- |
+| `bungee` | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
+| `bungee/router` | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery` |
+| `bungee/server` | `renderToString`, `serializeSSRData`, `renderHead` |
+| `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV` |
+
+Do not import the individual `src/lib/*-cla.js` files. The package's barrel files export only the
+APIs intended for users.
+
+Configure JSX to use Bungee's automatic runtime in the consuming Vite project:
+
+```js
+import { defineConfig } from "vite";
+
+const jsx = {
+  runtime: "automatic",
+  importSource: "bungee",
+  throwIfNamespace: false,
+};
+
+export default defineConfig({
+  oxc: { jsx },
+  optimizeDeps: {
+    rolldownOptions: {
+      transform: { jsx },
+    },
+  },
+});
 ```
 
-`vite.config.js` (JSX compiles to the library's own runtime; the other aliases are import shortcuts):
+Restart Vite after changing this configuration. If the project uses
+`@vitejs/plugin-react`, remove it or configure it to use Bungee; otherwise it may continue emitting
+React JSX runtime imports.
 
-<!--include vite.config.js-->
+Client code imports from `bungee` or `bungee/router`; server code imports from `bungee/server`.
+Never import `bungee/server` from code that reaches the browser bundle. `linkedom` is an optional
+peer dependency for browser-only users. Install it explicitly when using `bungee/server`.
 
-Rules for imports: application code imports from the aliases above (`import { state } from "@dom-lib"`).
-Never import `@dom-server` from code that reaches the browser bundle. If you cannot use aliases, use
-relative paths such as `../lib/ui-cla`.
+The complete files in sections 7 and 8 are repository-local test examples. They intentionally use
+the repository's `@dom-*` aliases, so translate those aliases to the public entry points above when
+copying them into a package consumer.
 
 Client-only apps (no server rendering) start with:
 
 ```jsx
-import { createRoot, appendChild } from "@dom-lib";
+import { createRoot, appendChild } from "bungee";
 import { App } from "./App";
 
 // Create the JSX inside the callback so everything it creates belongs to this root
@@ -152,7 +177,7 @@ they are thrown (the first run) or reported with `reportError`/`console.error`.
 | `flushSync()` | Applies pending updates now. |
 
 ```jsx
-import { state, derived, effect, untrack, flushSync, createRoot } from "@dom-lib";
+import { state, derived, effect, untrack, flushSync, createRoot } from "bungee";
 
 createRoot(() => {
   const a = state(1);
@@ -179,7 +204,7 @@ Component bodies run untracked. Reading `.val` directly in a component body give
 | `getOwner()` / `runWithOwner(owner, fn)` | Capture the current scope and run code later inside it: use this for effects created in timers, event handlers or after `await`. |
 
 ```jsx
-import { createRoot, getOwner, runWithOwner, effect, state } from "@dom-lib";
+import { createRoot, getOwner, runWithOwner, effect, state } from "bungee";
 
 createRoot(() => {
   const owner = getOwner();
@@ -209,14 +234,14 @@ attribute (`data-*`, `aria-*`, `title`, `href`, ...).
 | `key` | Ignored. Keys for lists go on `<For by>`. |
 | `innerHTML`, `textContent` | **Not supported as props** (`innerHTML` would become a meaningless attribute). Use `<StaticIsland html=...>` (section 6.3) or set it from a `ref`. |
 | `href` / `src` with `javascript:` | Blocked with a console warning. |
-| SVG | `<svg>`, `<path>`, `<g>`, ... are created in the SVG namespace automatically; camelCase attributes (`strokeWidth`) are accepted. Tags shared with HTML (`a`, `title`, `style`, `script`) inside SVG need `xmlns={SVG_NS}` (`SVG_NS` is exported). |
+| SVG | `<svg>`, `<path>`, `<g>`, ... are created in the SVG namespace automatically; camelCase attributes (`strokeWidth`) are accepted. Tags shared with HTML (`a`, `title`, `style`, `script`) inside SVG need `xmlns="http://www.w3.org/2000/svg"`. |
 
 Children can be: strings and numbers (`0` renders `0`), `null`/`undefined`/`true`/`false` (render
 nothing), nodes, arrays (nested allowed), fragments (`<>...</>`), and **functions** (reactive
 regions that may return any of the above).
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 function Counter() {
   const n = state(0);
@@ -240,7 +265,7 @@ was passed. To make something reactive, pass a state or a function and call it i
 spot.
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 function Badge({ label, count, children }) {
   // `label` is a plain string; `count` is a state object passed by the parent
@@ -282,7 +307,7 @@ data changes.
 ### 3.5 Conditional and dynamic content
 
 ```jsx
-import { state } from "@dom-lib";
+import { state } from "bungee";
 
 export function Panel() {
   const tab = state("a");
@@ -311,7 +336,7 @@ disposed first (its effects stop, its cleanups run). Keep expensive work out of 
 ### 3.6 Lazy components
 
 ```jsx
-import { lazy } from "@dom-lib";
+import { lazy } from "bungee";
 
 const Settings = lazy(() => import("./Settings.jsx"), {
   fallback: () => <p>Loading settings…</p>, // use a function (a node can only be in one place)
@@ -330,11 +355,11 @@ The module loads once and is shared. While loading, and on the server, instances
 
 ## 4. Router
 
-Import from `@dom-router`. History mode is the default; use it for server rendering (hash mode is
+Import from `bungee/router`. History mode is the default; use it for server rendering (hash mode is
 not supported with SSR).
 
 ```jsx
-import { configureRouter } from "@dom-router";
+import { configureRouter } from "bungee/router";
 
 configureRouter({ mode: "history", base: "" }); // optional: only for a base path like "/app"
 ```
@@ -387,8 +412,8 @@ A route with `load` has its data loaded for it. The component receives `data`, a
 `<AsyncView>`.
 
 ```jsx
-import { Routes } from "@dom-router";
-import { AsyncView } from "@dom-async";
+import { Routes } from "bungee/router";
+import { AsyncView } from "bungee";
 
 function Post({ params, data }) {
   return <AsyncView resource={data}>{(post) => <h1>{post.title}</h1>}</AsyncView>;
@@ -448,7 +473,7 @@ export const view = <Routes routes={routes} />;
 
 ## 6. Context, head and static HTML
 
-### 6.1 Context (`@dom-context`)
+### 6.1 Context (`bungee`)
 
 For app-wide things (current user, theme, locale, a service) without module-level state. Each
 provider has its own value, so two subtrees, two tests or two server requests never share one.
@@ -465,7 +490,7 @@ provider has its own value, so two subtrees, two tests or two server requests ne
 
 <!--include docs/examples/context.jsx-->
 
-### 6.2 Document head (`@dom-head`)
+### 6.2 Document head (`bungee`)
 
 `<Head title titleTemplate meta link jsonLd />` sets `<title>`, `<meta>`, `<link>` and JSON-LD. Every
 prop may be a function. `<Head>` renders nothing and can be anywhere. Several can exist: for the same
@@ -476,7 +501,7 @@ attributes and `javascript:` URLs are dropped.
 
 <!--include docs/examples/head.jsx-->
 
-### 6.3 Static HTML islands (`@dom-html`)
+### 6.3 Static HTML islands (`bungee`)
 
 `<StaticIsland html tag class ref ... />` renders a string of **trusted** HTML as the content of one
 element (default `div`): a markdown article, a CMS field. Props go to the element (`class`, `id`,
@@ -486,7 +511,7 @@ and `<img onerror>` would run, so sanitize anything a visitor can write. This is
 `dangerouslySetInnerHTML`.
 
 ```jsx
-import { StaticIsland } from "@dom-html";
+import { StaticIsland } from "bungee";
 
 export const post = <StaticIsland tag="article" class="prose" html="<p>Rendered <em>markdown</em></p>" />;
 ```
@@ -536,13 +561,10 @@ scratch.`), clears the container and renders from scratch.
 
 | API | Where | Behaviour |
 |---|---|---|
-| `renderToString(render, { url, data })` from `@dom-server` | server | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App />`. `url` is the request URL (path and query). `data` is any JSON-safe object, readable with `getSSRData()`. |
+| `renderToString(render, { url, data })` from `bungee/server` | server | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App data={data} />`. `url` is the request URL (path and query). `data` is any JSON-safe object that the render function can close over. |
 | `serializeSSRData(data)` | server | `<script>window.__SSR_DATA__=...</script>`, escaped so it cannot break out of the tag. Put it before your client script. |
-| `hydrate(container, render, options?)` from `@dom-lib` | browser | Attaches the app to the server's markup; returns a `dispose` function. Synchronous: listeners are attached when it returns. `options` go to `createRoot` (`onError`). |
-| `getSSRData()` | both | The `data` object: on the server the one given to `renderToString`, in the browser the one from `window.__SSR_DATA__`. `undefined` when there is none. |
-| `getSSRContext()` | server | During a server render: `{ url, data, status, redirect }`; set `status` to change the response status. `null` elsewhere. |
-| `isServer()` / `isHydrating()` | both | True while the server renders / during `hydrate()`'s render pass. |
-| `loadRouteData(routes, url, { base, timeout, onError })` from `@dom-router` | server | Runs the loader of the route that `url` matches, before rendering, and returns `{ routes: { ... } }` to merge into `data`. Section 4.4. |
+| `hydrate(container, render, options?)` from `bungee` | browser | Attaches the app to the server's markup; returns a `dispose` function. Synchronous: listeners are attached when it returns. `options` go to `createRoot` (`onError`). |
+| `loadRouteData(routes, url, { base, timeout, onError })` from `bungee/router` | server | Runs the loader of the route that `url` matches, before rendering, and returns `{ routes: { ... } }` to merge into `data`. Section 4.4. |
 
 `renderToString` result: `redirect` is a URL when a route redirect (or `navigate()`) happened (answer with a
 302); `status` is 200, 404 when no route matched or a loader error had a 4xx status, or what you set.
@@ -569,7 +591,7 @@ test suite: the server's HTML is hydrated with the client entry exactly as writt
 Layout:
 
 ```text
-index.html               template with <!--ssr-head-->, <!--ssr-outlet-->, <!--ssr-data-->
+index.html               template with <!--ssrbungee-->, <!--ssr-outlet-->, <!--ssr-data-->
 server.js                Express: Vite middleware in dev, dist/ in production
 vite.config.js           (section 2)
 package.json             scripts: dev, build, start
@@ -627,10 +649,11 @@ function replacers (a string replacement would expand `$&` and `$'` found in you
 ### 8.4 Rules for code that is rendered on the server
 
 1. **No browser APIs during render.** `window`, `localStorage`, `matchMedia`, `navigator` and `Date.now()`
-   based output do not exist or differ on the server. Put them in `onMount`, or guard with `isServer()`.
+   based output do not exist or differ on the server. Put them in `onMount`.
    `effect()` also runs on the server (it is the binding primitive); `onMount` and `ref` do not.
-2. **Both sides must start from the same state.** Derive initial state from `getSSRData()`, never from
-   the clock, randomness, window size, or storage. Change it afterwards in `onMount`.
+2. **Both sides must start from the same state.** Pass the same JSON-safe data to both render
+   functions, never derive it from the clock, randomness, window size, or storage. Change it
+   afterwards in `onMount`.
 3. **Create state inside components or the render function.** Module-level state is shared by every
    request on the server. Module-level JSX/elements (`const logo = <svg/>`) have no server
    counterpart and force the from-scratch render.
@@ -638,7 +661,7 @@ function replacers (a string replacement would expand `$&` and `$'` found in you
 5. **`lazy()` components and `asyncState` are not resolved on the server.** They render their fallback
    or pending state there, hydration renders the same, and they load in the browser afterwards. Content
    that must be in the HTML (for search engines) must not be lazy and must come from route loaders or
-   `getSSRData()`. Put a lazy page's `<Head>` outside the lazy part.
+   the data passed to the render function. Put a lazy page's `<Head>` outside the lazy part.
 6. **Static text is trusted during hydration**: a difference in plain text is not detected. Reactive
    text and attributes are corrected.
 7. **Use history-mode routing** (a server never sees the `#hash`). Write `<tbody>` explicitly in
@@ -673,7 +696,7 @@ function replacers (a string replacement would expand `$&` and `$'` found in you
 | `<Suspense>`, `React.lazy` | `lazy()` with `fallback`; `<AsyncView pending>` for data |
 | error boundary | none; `createRoot(fn, { onError })` receives effect/region errors |
 | portals | none |
-| `react-router` | `@dom-router`: `<Routes>`, `<Link>`, `navigate`, `router` |
+| `react-router` | `bungee/router`: `<Routes>`, `<Link>`, `navigate`, `router` |
 | React Query / `use(promise)` | `asyncState` + `<AsyncView>`, or route `load` |
 | `react-helmet` | `<Head>` |
 | props change, child re-renders | Props are plain values. Pass states or functions for reactive data |
@@ -706,7 +729,7 @@ Pitfalls that produce wrong code most often:
 | ``<For>: `each` must be an array, a state, or a getter function, got ...`` | `each` is `undefined`, `null` or a non-list. | Pass the state, a getter, or an array. |
 | `list(): duplicate key "..." ignored` | `by` returned the same key twice. | Use a unique id. |
 | `<a href>: blocked script URL ...` | A `javascript:` URL in `href`/`src`. | Use an event handler. |
-| `<path> inside <svg> was created as an HTML element. Use xmlns={SVG_NS} ...` | A tag shared with HTML used inside SVG. | Add `xmlns={SVG_NS}`. |
+| `<path> inside <svg> was created as an HTML element. Use xmlns="http://www.w3.org/2000/svg" ...` | A tag shared with HTML used inside SVG. | Add the SVG namespace string as `xmlns`. |
 | `lazy(): module has no component export "default"` | The loaded module lacks the export. | Export default, or set `exportName`. |
 | `Context.Provider: the child must be a function ...` (or `<displayName>.Provider: ...`) | A context provider got non-function children. | `{() => <Child />}` |
 | `useContext(X): no Provider above this component and no default value.` | No provider for a context created without a default (or called outside a render, then the message adds why). | Add the provider; read the context while rendering. |
@@ -769,11 +792,11 @@ console.log(root.querySelector("#label").textContent);
 - [ ] Every value that changes on screen is inside a function (`{() => ...}`, `attr={() => ...}`).
 - [ ] State is replaced, not mutated; `For` gets the state, with a unique `by`.
 - [ ] Text inputs use `value` + `onInput`.
-- [ ] Imports use the aliases (`@dom-lib`, `@dom-router`, `@dom-async`, `@dom-context`, `@dom-head`, `@dom-html`).
+- [ ] Imports use the public entry points (`bungee`, `bungee/router`, `bungee/server`).
 - [ ] Effects, derived and states are created inside components or `createRoot`.
 - [ ] Context providers have a function child; `useContext` runs during render.
-- [ ] Browser-only code is in `onMount` (or behind `isServer()`); nothing reads `window`/`localStorage` while rendering.
-- [ ] Server-rendered apps: initial state comes from `getSSRData()`; page data is JSON-safe; content for search engines is not lazy.
+- [ ] Browser-only code is in `onMount`; nothing reads `window`/`localStorage` while rendering.
+- [ ] Server-rendered apps: initial state comes from the same JSON-safe data passed to both render functions; content for search engines is not lazy.
 - [ ] Client entry uses `hydrate(...)` with the same render function as the server; `index.html` paths start with `/`.
 - [ ] You used only APIs from this document.
 
