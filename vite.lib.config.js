@@ -7,7 +7,7 @@ const entry = (file) => fileURLToPath(new URL(file, libDir));
 
 const packageJson = {
   name: "bungee",
-  version: "0.1.1",
+  version: "0.1.2",
   type: "module",
   peerDependencies: {
     linkedom: "^0.18.15",
