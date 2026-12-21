@@ -14,6 +14,8 @@
 
 #### 25may26: stable branch as of 25-May-26 (Returns only html vdom nodes (no compo nodes), Event delegation impl) (branch off 22apr26)
 
+#### 19nov26-signal-novdom-ssr: A stable branch with no VDOM and Signal based impl
+
 -----------
 
 
