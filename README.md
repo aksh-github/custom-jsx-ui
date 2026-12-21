@@ -42,3 +42,8 @@ This branch returns the thunk ` {$thunk: true, $c: "Compo:Parent:key"} ` from h.
 - Has slightly more code
 - More mem consumption??
 
+
+#### 19nov26-signal-novdom-ssr: A stable branch with no VDOM and Signal based impl (branch off 12jun26-state-changes but deleted almost everything)
+
+This is no VDOM and Signal based impl. Supports SSR too. 19nov26-signal-novdom br also exists but its no more updated. This includes all fixes, SSR etc. For details read README of this br.
+
