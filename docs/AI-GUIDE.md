@@ -128,7 +128,7 @@ The package exposes only these public entry points:
 
 | Import path          | Public APIs                                                                                                                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bungee`             | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
+| `bungee`             | `state`, `derived`, `effect`, `createRoot`, `getOwner`, `runWithOwner`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland`, `getSSRData`, `isServer` |
 | `bungee/router`      | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery`                                                               |
 | `bungee/server`      | `renderToString`, `serializeSSRData`, `renderHead`                                                                                                                                                                                             |
 | `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV`                                                                                                                                                                                                            |
@@ -162,8 +162,10 @@ Restart Vite after changing this configuration. If the project uses
 React JSX runtime imports.
 
 Client code imports from `bungee` or `bungee/router`; server code imports from `bungee/server`.
-Never import `bungee/server` from code that reaches the browser bundle. `linkedom` is an optional
-peer dependency for browser-only users. Install it explicitly when using `bungee/server`.
+Importing `bungee/server` installs linkedom's `document`, `Node` and `DocumentFragment` on
+`globalThis`. Do not import it in a process that already has a real DOM (jsdom tests or browser
+code), or from code that reaches the browser bundle. `linkedom` is an optional peer dependency for
+browser-only users. Install it explicitly when using `bungee/server`.
 
 The complete files in sections 7 and 8 are repository-local test examples. They intentionally use
 the repository's `@dom-*` aliases, so translate those aliases to the public entry points above when
@@ -179,9 +181,8 @@ import { App } from "./App";
 createRoot(() => appendChild(document.getElementById("app"), <App />));
 ```
 
-`createRoot(fn, { onError })` returns what `fn` returns; `fn` receives a `dispose` function.
-`onError(err)` receives errors thrown in effects and reactive regions inside the root; without it
-they are thrown (the first run) or reported with `reportError`/`console.error`.
+`createRoot(fn, { onError })` passes `dispose` to `fn` and returns what `fn` returns.
+`onError(err)` receives errors from effects, reactive regions, list rows, `onMount` and `fn` itself. The part that threw is left empty and the rest keeps working. If `fn` itself throws and `onError` handles it, the root is disposed and `createRoot` returns `undefined`. A nested root's handler wins. A handler that throws passes its error to the next one up. Without a handler, errors are thrown on the first run or reported with `reportError`/`console.error`.
 
 ---
 
@@ -195,7 +196,7 @@ they are thrown (the first run) or reported with `reportError`/`console.error`.
 | `derived(fn)`    | `{ val }`, read-only (assigning throws). Lazy: `fn` does not run until first read, the result is cached, and it is recomputed on the next read after a dependency changed. A derived that depends on itself throws `derived: circular dependency detected`. Keep `fn` pure.           |
 | `effect(fn)`     | Runs `fn` immediately and again when state read inside it changes. Returns a `dispose` function. Inside `fn`, `onCleanup(cb)` registers a callback run before the next run and when the scope is disposed. Writing state inside an effect is allowed. Effects also run on the server. |
 | `untrack(fn)`    | Runs `fn` without subscribing to what it reads; returns its result.                                                                                                                                                                                                                   |
-| `flushSync()`    | Applies pending updates now.                                                                                                                                                                                                                                                          |
+| `flushSync()`    | Applies pending updates now. Inside an effect it does nothing; the running flush picks up the changes.                                                                                                                |
 
 ```jsx
 import { state, derived, effect, untrack, flushSync, createRoot } from "bungee";
@@ -245,16 +246,16 @@ attribute (`data-*`, `aria-*`, `title`, `href`, ...).
 | Prop                                               | Behaviour                                                                                                                                                                                                                                      |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `class` / `className`                              | A **string**. Arrays and objects are not supported (`class={["a","b"]}` gives `class="a,b"`). Build the string: ``class={() => `btn ${active.val ? "on" : ""}`}``.                                                                             |
-| `style`                                            | A string, or an object (`{ color: "red", fontSize: "12px", "--x": 1 }`). Either can be a function.                                                                                                                                             |
+| `style`                                            | A string, or an object (`{ color: "red", "--x": 1 }`). Either can be a function. Numbers are written as is, with no `px` added. `null` or `false` removes a property.                                                                                                                                   |
 | `htmlFor` / `for`                                  | The `for` attribute of a label. `tabIndex`, `readOnly` and similar camelCase DOM names work.                                                                                                                                                   |
-| `onClick`, `onInput`, `onSubmit`, `onKeyDown`, ... | Event listener on that element (native event object). The name after `on` is lower-cased: `onKeyDown` listens for `keydown`, `onMyThing` for `mything`. `onDoubleClick` maps to `dblclick`. Not delegated, no synthetic events.                |
+| `onClick`, `onInput`, `onSubmit`, `onKeyDown`, ... | Any function under a prop named `on` plus a letter is an event listener (native event object). The name after `on` is lower-cased: `onKeyDown` listens for `keydown`, `onMyThing` for `mything`. `onDoubleClick` maps to `dblclick`. Not delegated, no synthetic events. A reactive attribute whose name starts with `on` cannot be used. |
 | any prop given a **function** (not an event)       | Reactive: re-evaluated when its state changes. `disabled={() => !valid.val}`.                                                                                                                                                                  |
-| boolean attributes                                 | `true` sets the attribute (`hidden=""`), `false`/`null`/`undefined` removes it. `aria-*` values become the strings `"true"`/`"false"`.                                                                                                         |
-| `value`, `checked`, `selected`, ...                | Set as DOM properties. Controlled input: `value={() => text.val}` plus `onInput`. For a checkbox use `checked` plus `onChange`. For `<select>` set `value` on the select and render `<option>`s.                                               |
+| boolean attributes                                 | `true` sets the attribute (`hidden=""`); `false`, `null` and `undefined` remove it. `aria-*`, `draggable`, `spellcheck` and `contenteditable` get the strings `"true"`/`"false"`, because absence means something different for them. |
+| `value`, `checked`, `selected`, ...                | Set as DOM properties: `value`, `checked`, `selected`, `indeterminate`, `muted`, `defaultValue`, `defaultChecked`. A controlled input is `value={() => text.val}` plus `onInput`; a checkbox uses `checked` plus `onChange`. For `<select>` set `value` on the select and render `<option>`s. A reactive `value` or `checked` is restored to the state's value after handled `input`/`change` events (and `click` for `checked`), so a rejected edit cannot leave the field out of sync. Without a handler the binding is one-way and the user can still type. It is not rewritten during IME composition or while a number input holds unparseable text. |
 | `ref`                                              | A function `(el) => ...` or an object `{ current: null }`. Called once the element and its children exist (browser only, not on the server).                                                                                                   |
 | `key`                                              | Ignored. Keys for lists go on `<For by>`.                                                                                                                                                                                                      |
 | `innerHTML`, `textContent`                         | **Not supported as props** (`innerHTML` would become a meaningless attribute). Use `<StaticIsland html=...>` (section 6.3) or set it from a `ref`.                                                                                             |
-| `href` / `src` with `javascript:`                  | Blocked with a console warning.                                                                                                                                                                                                                |
+| URL attributes                                  | `href`, `xlink:href`, `src`, `action`, `formaction`, `data`, `poster`, `cite` and `background` block `javascript:` and `vbscript:` URLs with a console warning. Whitespace and control characters inside the scheme are ignored; other schemes pass through. |
 | SVG                                                | `<svg>`, `<path>`, `<g>`, ... are created in the SVG namespace automatically; camelCase attributes (`strokeWidth`) are accepted. Tags shared with HTML (`a`, `title`, `style`, `script`) inside SVG need `xmlns="http://www.w3.org/2000/svg"`. |
 
 Children can be: strings and numbers (`0` renders `0`), `null`/`undefined`/`true`/`false` (render
@@ -315,9 +316,9 @@ A component may return an array, a fragment, `null`, or a function.
 
 | Prop       | Meaning                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `each`     | A `state`/`derived`, a getter function, or a plain array. Pass the state itself, **not** `state.val`. |
-| `by`       | `(item) => key`. Keys must be unique and stable. Duplicate keys are ignored with a warning.           |
-| `fallback` | Optional function returning what to show when the list is empty.                                      |
+| `each`     | A `state`/`derived`, a getter function, or a plain array. An array is rendered once and never updates. Pass the state itself, **not** `state.val`. A state holding `null`, `undefined` or a non-array renders an empty list; other invalid values throw. |
+| `by`       | `(item, index) => key`; it defaults to the item itself. Keys must be unique and stable. Duplicate keys are ignored with a warning.           |
+| `fallback` | A function, node or text shown when the list is empty. A function is called each time the list becomes empty, so its JSX is built only when needed. |
 | children   | A function `(item, index) => node`. **`index` is a function**: call `index()` inside a reactive spot. |
 
 Row behaviour: rows are kept, moved and removed by key. A row's function runs again only when the
@@ -325,6 +326,10 @@ item at that key is a **different object**. Mutating an item in place does nothi
 `todos.val = todos.val.map((t) => (t.id === id ? { ...t, done: !t.done } : t))`. For something inside
 a row that must change while the item stays the same object, give it its own state or read a state
 inside a function.
+
+If a row render function throws, that row is skipped and retried on the next update. Other rows are still placed, and the first error is reported.
+
+`list(itemsState, keyFn, renderItem)` is the function behind `<For>`. `itemsState` must be state-like (`{ val }`), not a getter or array. `keyFn(item, index)` returns the key, and `renderItem(item, index)` receives `index` as a function. It returns a fragment; use `<For>` in JSX.
 
 `.map()` is fine for static arrays that never change (a nav menu). Do not use it for lists whose
 data changes.
@@ -377,7 +382,7 @@ export const view = <Settings userId={1} />; // props pass through once loaded
 // Settings.preload() starts loading early (for example on link hover)
 ```
 
-The module loads once and is shared. While loading, and on the server, instances show the fallback.
+The module loads once and is shared. While loading, and on the server, instances show the fallback. A function `fallback` receives the props passed to the component. Without an `error` option, a failed load renders nothing and the error is reported. `preload()` resolves to `null` on failure. If the loaded module is itself a function, it is used as the component.
 
 ---
 
@@ -400,15 +405,16 @@ array of `{ path, ...route }`. A route is a **component**, or an object:
 | Field                           | Meaning                                                                                                  |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `component`                     | `({ params, data }) => node`. `data` exists only when the route has `load`. May be a `lazy()` component. |
-| `redirect`                      | A path to redirect to (no component).                                                                    |
+| `redirect`                      | A path string, `{ path, query, hash }`, or `(params) => target`. Current `?query` and `#hash` are kept unless the target provides its own. Nested `<Routes base>` prefixes its base onto targets starting with `/`. External URLs are allowed. |
 | `load`                          | Route data loader, section 4.4.                                                                          |
-| `dehydrate`, `keepPreviousData` | Options for loaders, section 4.4.                                                                        |
+| `dehydrate`, `keepPreviousData` | Options for loaders, section 4.4. |
+| `keepQuery` | Redirect option: `false` drops the current query and hash; default is `true`. |
 
 Patterns: static `/about`, parameter `/users/:id`, optional parameter `/posts/:page?`, wildcard as the
 last segment `/files/*path` (the rest of the path as `params.path`), and a bare `*` for "everything
 below" (used with nested routes). The **most specific** matching pattern wins, whatever the order.
 `params` values are decoded strings. `fallback` (a function or node) shows when nothing matches.
-Redirect loops are stopped after a few redirects with an error in the console.
+A pattern that ends exactly beats one that continues with an optional or wildcard segment (`/users` beats `/users/*`); ties keep declaration order. A route component is re-mounted when the matched route or its params change. Query and hash changes do not re-mount it, so read `router.query` inside functions. A URL outside the configured `base` matches no route, so the fallback shows; `/a/` and `/a` are the same location. Redirects stop after 10 in a row, or when one leads to the same URL; the fallback shows and an error is logged.
 
 Nested routes: give the parent a pattern ending in `/*`, and render `<Routes base="/docs">` inside it
 with patterns relative to that base. The parent stays mounted while the nested route changes.
@@ -457,9 +463,9 @@ export function App() {
 
 | API                                                                        | Behaviour                                                                                                                                                                                                                                                                                                                                    |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<Link href replace state scroll activeClass exact class onClick ref ...>` | An `<a>` that navigates without reloading. `replace` replaces the history entry; `state` and `scroll` are passed to `navigate`. Adds `activeClass` (and `aria-current="page"`) when it matches; `exact` requires the same path. External links are not intercepted and unsafe URLs are blocked. Other props go to the anchor.                |
-| `navigate(to, { replace, state, scroll })`                                 | `to` is a string (`"/users/2"`, `"?page=2"`, `"#section"`, relative paths) or `{ path?, query?, hash? }`. `scroll` (default true) scrolls to the top when the path changes.                                                                                                                                                                  |
-| `setQuery(updates, options)`                                               | Merges `updates` into the query string (a `null` value removes the key). Pass `{ replace: true }` for things like typing in a search box.                                                                                                                                                                                                    |
+| `<Link href replace state scroll activeClass exact class onClick ref ...>` | An `<a>` that navigates without reloading. `href` may be a string, `{ path, query, hash }`, or a reactive function returning either. `class` and `className` may be functions. `replace` replaces the history entry; `state` and `scroll` are passed to `navigate`. Adds `activeClass` (and `aria-current="page"`) when it matches; `exact` requires the same path. Other props go to the anchor. External URLs, modified clicks (meta, ctrl, shift, alt, non-left button), non-`_self` targets, `download` and already-prevented events are not intercepted. Allowed schemes are relative, `http(s)`, `mailto`, `tel` and `sms`; others are dropped with a console warning. `//host` and `\\host` count as external. |
+| `navigate(to, { replace, state, scroll })`                                 | `to` is a string (`"/users/2"`, `"?page=2"`, `"#section"`, relative paths) or `{ path?, query?, hash? }`. `scroll` (default true) scrolls to the top when the path changes. A same-path target with only `query` keeps the current hash; a new path starts without one. External URLs do a real browser navigation (`replace` uses `location.replace`). Navigating to the current location with the same `state` does nothing. During server rendering it records a redirect instead. Unsafe schemes throw a `TypeError`; `href()` does too.                                                                                                                                                                  |
+| `setQuery(updates, options)`                                               | Merges `updates` into the query string. `null`, `undefined` and `false` remove a key; arrays repeat the key. It passes `scroll: false` by default. Pass `{ replace: true }` for things like typing in a search box.                                                                                                                                                                                                    |
 | `router`                                                                   | Reactive getters: `router.path`, `router.query` (frozen object; repeated keys become arrays), `router.hash`, `router.params` (innermost `<Routes>`), `router.state`, `router.mode`. **Read them inside functions** (`{() => router.query.q}`). Also `router.navigate`, `setQuery`, `back`, `forward`, `go`, `href`, `isActive`, `matchPath`. |
 | `href(to)`, `isActive(to, { exact })`, `matchPath(pattern, path)`          | Build a URL, test the current location, match a pattern (returns params or `null`).                                                                                                                                                                                                                                                          |
 | `parseQuery(search)`, `stringifyQuery(obj)`                                | Query string helpers.                                                                                                                                                                                                                                                                                                                        |
@@ -583,19 +589,20 @@ export const routes = {
 export const view = <Routes routes={routes} />;
 ```
 
-- `load({ params, query, search, signal })` may return a value or a promise. `signal` aborts when the
+- `load({ params, query, search, signal })` must return a promise (use `async`) or an `AsyncIterable`. A plain value works in server-side `loadRouteData` but fails in the browser with `asyncState(): loader must return a promise or AsyncIterable`; an `AsyncIterable` works only in the browser because `loadRouteData` does not stream. `signal` aborts when the
   user leaves the route.
 - The resource starts loading when the route matches (in parallel with a lazy component).
 - A **change of the query string reloads** the data without re-mounting the route; a hash change does
   not. `keepPreviousData: true` on the route keeps the old data shown (`result.stale`) meanwhile.
 - `data.refetch()` reloads on demand.
 - On the server, `loadRouteData(routes, url)` runs the matching loader before rendering (section 8);
-  the browser then hydrates from that data without loading it again.
+  the browser uses that data only for the first render. Coming back to the page later loads fresh data.
 - An error with a 4xx `status` property is sent with the page and becomes the response status:
   `throw Object.assign(new Error("Not found"), { status: 404 })`.
 - `dehydrate: ({ bodyHtml, ...page }) => page` trims what is sent to the browser (use it only for
-  content the markup already holds, such as an HTML body rendered into a `<StaticIsland>`).
-  Keep every field a component reads while hydrating.
+  content the markup already holds, such as an HTML body rendered into a `<StaticIsland>`). Keep every field a component reads while hydrating. This trimming applies only to the hydration render; another render, such as a from-scratch retry after a mismatch, loads the route data again.
+- `loadRouteData(routes, url, { base, timeout, onError })` runs only the first matching route loader. `timeout` is milliseconds (default 5000) and aborts the loader signal. A 4xx failure is sent to the page as an error result; other failures go to `onError` (default `console.error`) and the browser loads the data itself. A route with `redirect` or without `load` yields no data.
+- For nested `<Routes base="/docs">`, call `loadRouteData(nestedRoutes, url, { base: "/docs" })` and merge its `routes` into page data. Do not spread two results over each other, because the second `routes` key replaces the first.
 
 ---
 
@@ -604,7 +611,7 @@ export const view = <Routes routes={routes} />;
 `asyncState(loader, options)` returns `{ val, refetch }`. `val` is
 `{ status: "pending" | "ready" | "error", data, error, done, stale }`.
 
-- `loader(signal)` returns a promise or an `AsyncIterable` (streaming: `done` is false until the end).
+- `loader(signal)` returns a promise or an `AsyncIterable` (streaming: `done` is false until the end). `refetch()` aborts the active request and starts another; it does nothing after disposal. A stream that ends without yielding becomes `ready` with `initialValue`. On error, `data` holds the last streamed value, the previous data when `keepPreviousData` is on, or otherwise `initialValue`.
 - It runs now and again when state read **synchronously** (before the first `await`) changes.
 - Options: `initialValue` (data while pending), `keepPreviousData` (show old data as
   `{ status: "ready", stale: true }` while reloading), `initial` (`{ data }` or `{ error }`: start
@@ -615,11 +622,12 @@ export const view = <Routes routes={routes} />;
 `<AsyncView resource pending failed stable>{(data, result) => node}</AsyncView>`
 
 - `pending`: a function or node shown while pending.
-- `failed(error, result)`: a function (or a string)
-  shown on error; default is the error message.
+- `failed(error, result)`: a function, node or string shown on error; default is the error message. With `stable`, it receives read-only signals (`error.val`, `result.val`), and a new error rebuilds the failed view. The rule is: `stable` gives signals, otherwise plain values.
 - By default the children function re-runs for every new result. With `stable`, it runs once per
   branch and receives read-only signals instead of values (`data.val`, `result.val`), which keeps DOM
-  state, focus and scroll across streamed values and refetches.
+  state, focus and scroll across streamed values and refetches. Prefer function values for `pending`
+  and `failed`, since a single Node can only be in one place. With `stable`, `data` is state-like and
+  works directly as `<For each={data}>`.
 
 ```jsx
 import { state } from "@dom-lib";
@@ -681,7 +689,7 @@ provider has its own value, so two subtrees, two tests or two server requests ne
   effect or `onMount`). Event handlers and code after `await` have no scope: read the context during
   setup and use the result.
 - `value` is read once and is not reactive. Provide a `state()` (or an object holding states) and read
-  `.val` where it should update.
+  `.val` where it should update. The nearest provider wins; sibling providers of one context are independent. A provider adds no DOM and does not take part in hydration. `createContext(undefined)` counts as having a default; call it with no arguments to require a provider. On the server, build the value inside the render function for each request and derive it from `getSSRData()` so the browser starts from the same value.
 
 ```jsx
 import { state } from "@dom-lib";
@@ -725,9 +733,7 @@ export function App() {
 
 ### 6.2 Document head (`bungee`)
 
-`<Head title titleTemplate meta link jsonLd />` sets `<title>`, `<meta>`, `<link>` and JSON-LD. Every prop may be a function. `<Head>` renders nothing and can be anywhere. Several can exist: for the same tag, the one created last wins (a page overrides the app's defaults) and its tags disappear when it is removed. `titleTemplate` uses `%s`. Meta/link entries are identified by `name`, `property`,
-`http-equiv`, `itemprop` or `rel` (or a `key` field). Attribute values are escaped, event-handler
-attributes and `javascript:` URLs are dropped.
+`<Head title titleTemplate meta link jsonLd />` sets `<title>`, `<meta>`, `<link>` and JSON-LD. Every prop may be a function. `<Head>` renders nothing and can be anywhere. Several can exist: for the same tag, the one created last wins (a page overrides the app's defaults) and its tags disappear when it is removed. `titleTemplate` replaces the first `%s` in the winning title. Meta/link tags are identified by a key derived from their attributes: for `meta`, `charset`, `name`, `property`, `http-equiv` or `itemprop`; for `link`, `rel` plus `hreflang` and `media`. A `key` can also be set manually. A meta or link with no derivable key is silently dropped. `jsonLd` is one slot, so the last `<Head>` wins; `<` is escaped inside the script. Attribute values of `null`, `undefined` and `false` are skipped; `true` writes an empty attribute. Tags carry `data-head` attributes. In the browser the server tags are adopted and updated in a microtask. Attribute values are escaped, event-handler attributes and `javascript:` URLs are dropped.
 
 ```jsx
 import { state } from "@dom-lib";
@@ -766,7 +772,7 @@ export function App() {
 
 ### 6.3 Static HTML islands (`bungee`)
 
-`<StaticIsland html tag class ref ... />` renders a string of **trusted** HTML as the content of one element (default `div`): a markdown article, a CMS field. Props go to the element (`class`, `id`, `onClick` as event delegation for what is inside). `html` may be a function for a reactive island. The content has no bindings. During hydration the server's markup is kept as is. It is not URL-checked and `<img onerror>` would run, so sanitize anything a visitor can write. This is the replacement for `dangerouslySetInnerHTML`.
+`<StaticIsland html tag class ref ... />` renders a string of **trusted** HTML as the content of one element (default `div`): a markdown article, a CMS field. Props go to the element (`class`, `id`, `onClick` as event delegation for what is inside). `html` may be a function for a reactive island. The content has no bindings and `children` are ignored. `ref` runs after the content is in place (browser only), so it can post-process the HTML. During hydration the content is neither visited nor compared, so a change between build and load is not detected; the next reactive change replaces it. It is not URL-checked and `<img onerror>` would run, so sanitize anything a visitor can write. This is the replacement for `dangerouslySetInnerHTML`.
 
 ```jsx
 import { StaticIsland } from "bungee";
@@ -1036,13 +1042,12 @@ Each element gets a `data-hk` id (removed again during hydration) and reactive r
 
 | API                                                                           | Where   | Behaviour                                                                                                                                                                                                                                                |
 | ----------------------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `renderToString(render, { url, data })` from `bungee/server`                  | server  | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App data={data} />`. `url` is the request URL (path and query). `data` is any JSON-safe object that the render function can close over. |
-| `serializeSSRData(data)`                                                      | server  | `<script>window.__SSR_DATA__=...</script>`, escaped so it cannot break out of the tag. Put it before your client script.                                                                                                                                 |
+| `renderToString(render, { url, data })` from `bungee/server`                  | server  | Synchronous. Returns `{ html, head, redirect, status }`. `render` is a function returning your root JSX: `() => <App data={data} />`. `url` is the request URL (path and query). `data` is any JSON-safe object that the render function can close over and read during rendering with `getSSRData()`. In the browser, `getSSRData()` returns `window.__SSR_DATA__`. |
+| `serializeSSRData(data)`                                                      | server  | Pass the same `data` object given to `renderToString`. Route `dehydrate` works through `toJSON`, so cloning first loses the trimmed form. Output escapes `<` and U+2028/U+2029. Put it before your client script. |
 | `hydrate(container, render, options?)` from `bungee`                          | browser | Attaches the app to the server's markup; returns a `dispose` function. Synchronous: listeners are attached when it returns. `options` go to `createRoot` (`onError`).                                                                                    |
 | `loadRouteData(routes, url, { base, timeout, onError })` from `bungee/router` | server  | Runs the loader of the route that `url` matches, before rendering, and returns `{ routes: { ... } }` to merge into `data`. Section 4.4.                                                                                                                  |
 
-`renderToString` result: `redirect` is a URL when a route redirect (or `navigate()`) happened (answer with a
-302); `status` is 200, 404 when no route matched or a loader error had a 4xx status, or what you set.
+`renderToString` result: `redirect` is a URL when a route redirect or `navigate()` happened; in that case `status` is 302. Otherwise `status` is 200, 404 when no route matched, or a loader's 4xx status. App code cannot set it.
 
 ### 8.2 Minimal example
 
@@ -1604,6 +1609,8 @@ Site.displayName = "Site";
 1. **No browser APIs during render.** `window`, `localStorage`, `matchMedia`, `navigator` and `Date.now()`
    based output do not exist or differ on the server. Put them in `onMount`.
    `effect()` also runs on the server (it is the binding primitive); `onMount` and `ref` do not.
+   `isServer()` is true only while `renderToString` runs. It is false during hydration and in the
+   browser. Use it to skip browser-only work, never to render different output.
 2. **Both sides must start from the same state.** Pass the same JSON-safe data to both render
    functions, never derive it from the clock, randomness, window size, or storage. Change it
    afterwards in `onMount`.
@@ -1622,8 +1629,8 @@ Site.displayName = "Site";
 8. **Page data is JSON inside the HTML.** It must survive `JSON.stringify`, must contain no secrets,
    and repeats what the HTML shows: send only what the first render needs (`dehydrate`, or select
    fields in the loader).
-9. Loaders in a **nested `<Routes>`** run in the browser only (their pages are pending in the server
-   HTML). Put pages that need server data in the top-level route table.
+9. Loaders in nested `<Routes>` run in the browser only unless you prefetch them: call
+   `loadRouteData(nestedRoutes, url, { base })` and merge the result into page data (see 4.4).
 10. Hydration warnings (`hydrate(): the server markup does not match ...`) mean the browser rendered
     something different from the server: check rules 1 to 3 first.
 
@@ -1682,7 +1689,7 @@ Pitfalls that produce wrong code most often:
 | ``<For>: `each` must be an array, a state, or a getter function, got ...``                       | `each` is `undefined`, `null` or a non-list.                                                                                                       | Pass the state, a getter, or an array.                                                    |
 | `list(): duplicate key "..." ignored`                                                            | `by` returned the same key twice.                                                                                                                  | Use a unique id.                                                                          |
 | `<a href>: blocked script URL ...`                                                               | A `javascript:` URL in `href`/`src`.                                                                                                               | Use an event handler.                                                                     |
-| `<path> inside <svg> was created as an HTML element. Use xmlns="http://www.w3.org/2000/svg" ...` | A tag shared with HTML used inside SVG.                                                                                                            | Add the SVG namespace string as `xmlns`.                                                  |
+| `<path> inside <svg> was created as an HTML element. Use xmlns={SVG_NS} to create the SVG version.` | A tag shared with HTML used inside SVG.                                                                                                            | Add `xmlns="http://www.w3.org/2000/svg"`. `SVG_NS` is not public.                                                  |
 | `lazy(): module has no component export "default"`                                               | The loaded module lacks the export.                                                                                                                | Export default, or set `exportName`.                                                      |
 | `Context.Provider: the child must be a function ...` (or `<displayName>.Provider: ...`)          | A context provider got non-function children.                                                                                                      | `{() => <Child />}`                                                                       |
 | `useContext(X): no Provider above this component and no default value.`                          | No provider for a context created without a default (or called outside a render, then the message adds why).                                       | Add the provider; read the context while rendering.                                       |
@@ -1692,8 +1699,10 @@ Pitfalls that produce wrong code most often:
 | `Route "...": wildcard must be the last segment`                                                 | Pattern like `/a/*/b`.                                                                                                                             | Put the wildcard last.                                                                    |
 | `configureRouter: unknown mode "..."`                                                            | Mode is not `history` or `hash`.                                                                                                                   | Use one of them.                                                                          |
 | `Link: blocked unsafe URL ...`                                                                   | A `javascript:`-style `href`.                                                                                                                      | Use a normal path or URL.                                                                 |
+| `navigate: blocked unsafe URL ...` or `href: blocked unsafe URL ...` (`TypeError`)                  | A `javascript:`-style or other disallowed scheme.                                                                                                   | Use a relative path or `http(s)`, `mailto`, `tel` or `sms` URL.                         |
 | `hydrate(): the server markup does not match what the app renders; rendering from scratch.`      | The first browser render differs from the server's.                                                                                                | Check section 8.4 rules 1 to 3 (clock, randomness, storage, window, module-level state).  |
 | `flushSync: an effect re-ran more than 100 times in one update and was paused. ...`              | An effect (or one it triggers) keeps writing state that it reads. The effect is paused for the rest of that update and the error is reported once. | Break the loop (read with `untrack`, or guard the write).                                 |
+| `flushSync: update loop did not settle; remaining updates were dropped`                            | Updates keep creating new updates, each under the per-effect limit.                                                                                  | Find the effect or list that keeps writing state.                                        |
 
 ---
 
@@ -1703,8 +1712,7 @@ Tests can run in Node with `jsdom` (or a browser runner). The recipes in section
 this way (`tests/guide-test.mjs`).
 
 - Create the DOM and set the globals **before** importing the app: `document`, `window`, `Node`,
-  `DocumentFragment`, `history`. The router reads `window.location` at import time, so the URL given to
-  jsdom is the starting route, and its state is global: use a fresh process (or reset) per test file.
+  `DocumentFragment`, `history`. Do not import `bungee/server` in a test process that sets up jsdom globals: it replaces `document`, `Node` and `DocumentFragment` with linkedom's. Render on the server in a separate process or bundle. The router reads `window.location` at import time, so the URL given to jsdom is the starting route, and its state is global: use a fresh process (or reset) per test file.
 - Mount like the app does: `createRoot(() => appendChild(container, <App />))`.
 - **Updates are applied in a microtask.** After dispatching an event call `flushSync()` (or
   `await Promise.resolve()`), then assert. Events dispatched from a script do not get a microtask
@@ -1761,5 +1769,5 @@ console.log(root.querySelector("#label").textContent);
 
 Hooks, a virtual DOM, error boundary components, portals, transitions/animations, a devtools
 extension, scroll-to-anchor and scroll restoration, focus management on navigation, hash-mode server
-rendering, server prefetch of loaders in nested `<Routes>`, streaming or partial hydration, a
-data cache shared between routes, and HMR that preserves component state.
+rendering, automatic server prefetch of loaders in nested `<Routes>` (call `loadRouteData` with
+`base` yourself; see 4.4), streaming or partial hydration, a data cache shared between routes, and HMR that preserves component state.
