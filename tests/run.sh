@@ -2,7 +2,7 @@
 # Builds the test app for server and client, renders on the server, hydrates in jsdom.
 set -e
 cd "$(dirname "$0")/.."
-B="--bundle --format=esm --jsx=automatic --jsx-import-source=ui-jsx --alias:ui-jsx/jsx-runtime=./src/lib/ui-jsx-cla.js --alias:@dom-lib=./src/lib/ui-cla.js --alias:@dom-router=./src/lib/router-cla.js --alias:@dom-async=./src/lib/async-state-cla.js --alias:@dom-head=./src/lib/head-cla.js --alias:@dom-html=./src/lib/html-cla.js --alias:@dom-context=./src/lib/context-cla.js --alias:@dom-server=./src/lib/ui-server-cla.js --loader:.js=jsx --log-level=error"
+B="--bundle --format=esm --jsx=automatic --jsx-import-source=ui-jsx --alias:ui-jsx/jsx-runtime=./src/lib/ui-jsx.js --alias:@dom-lib=./src/lib/ui.js --alias:@dom-router=./src/lib/router.js --alias:@dom-async=./src/lib/async-state.js --alias:@dom-head=./src/lib/head.js --alias:@dom-html=./src/lib/html.js --alias:@dom-context=./src/lib/context.js --alias:@dom-server=./src/lib/ui-server.js --loader:.js=jsx --log-level=error"
 npx esbuild tests/entry-server.jsx $B --platform=node --packages=external --outfile=tests/build/server.mjs
 npx esbuild tests/entry-client.jsx $B --platform=neutral --outfile=tests/build/client.mjs
 node tests/build/server.mjs 2>/dev/null
@@ -17,7 +17,7 @@ if(bad.length){console.log("FAIL server: "+bad.join("; "));process.exit(1)} cons
 status=0
 for u in / "/users/7?x=1" /nope /lazy; do node tests/client-test.mjs "$u" hydrate 2>/dev/null || status=1; done
 node tests/client-test.mjs / tamper 2>/dev/null || status=1
-# HTML island (html-cla.js)
+# HTML island (html.js)
 npx esbuild tests/html-entry-server.jsx $B --platform=node --packages=external --outfile=tests/build/html-server.mjs
 npx esbuild tests/html-entry-client.jsx $B --platform=neutral --outfile=tests/build/html-client.mjs
 node tests/build/html-server.mjs
@@ -30,7 +30,7 @@ if(bad.length){console.log("FAIL html server: "+bad.join("; "));process.exit(1)}
 node tests/html-test.mjs client 2>/dev/null || status=1
 node tests/html-test.mjs hydrate 2>/dev/null || status=1
 cmp -s tests/html-dom-client.txt tests/html-dom-hydrate.txt && echo "PASS html hydrated DOM == client-only DOM" || { echo "FAIL html DOM differs"; status=1; }
-# <Head> (head-cla.js)
+# <Head> (head.js)
 npx esbuild tests/head-entry-server.jsx $B --platform=node --packages=external --outfile=tests/build/head-server.mjs
 npx esbuild tests/head-entry-client.jsx $B --platform=neutral --outfile=tests/build/head-client.mjs
 node tests/build/head-server.mjs
@@ -46,7 +46,7 @@ not("</script><script>","json-ld cannot break out of its script"); has("\\u003c/
 if((h.match(/<title>/g)||[]).length!==1) bad.push("exactly one title");
 if(bad.length){console.log("FAIL head (server): "+bad.join("; "));process.exit(1)} console.log("PASS head (server)")' || status=1
 node tests/head-test.mjs 2>/dev/null || status=1
-# Route loaders (router-cla.js)
+# Route loaders (router.js)
 npx esbuild tests/routes-entry-server.jsx $B --platform=node --packages=external --outfile=tests/build/routes-server.mjs
 npx esbuild tests/routes-entry-client.jsx $B --platform=neutral --outfile=tests/build/routes-client.mjs
 node tests/build/routes-server.mjs
@@ -70,7 +70,7 @@ if(bad.length){console.log("FAIL routes (server): "+bad.join("; "));process.exit
 for u in "/" "/items/7?page=3" "/items/404" "/items/500" "/list?page=1" "/doc/intro"; do node tests/routes-test.mjs "$u" 2>/dev/null || status=1; done
 node tests/routes-test.mjs "/doc/intro" tamper 2>/dev/null || status=1
 node tests/routes-server-check.mjs || status=1
-# Context (context-cla.js)
+# Context (context.js)
 npx esbuild tests/context-entry-server.jsx $B --platform=node --packages=external --outfile=tests/build/context-server.mjs
 npx esbuild tests/context-entry-client.jsx $B --platform=neutral --outfile=tests/build/context-client.mjs
 node tests/build/context-server.mjs || { echo "FAIL context (server render threw)"; status=1; }

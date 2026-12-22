@@ -1,4 +1,24 @@
-import { state } from "@dom-lib";
+import { state, onMount, effect, derived, lazy } from "@dom-lib";
+
+// Simulates network latency so the placeholders are visible
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const Spinner = ({ label }) => (
+  <p
+    className="lazy-placeholder"
+    style={{ color: "#888", fontStyle: "italic" }}
+  >
+    ⏳ Loading {label}…
+  </p>
+);
+
+const LazyRoute = lazy(
+  () => sleep(1500).then(() => import("./compos/LazyRouteDemo")),
+  {
+    // exportName: "JsxDemo",
+    fallback: () => <Spinner label="JSX demo" />,
+  },
+);
 
 export const Counter = () => {
   const ctr = state(0);
@@ -6,6 +26,8 @@ export const Counter = () => {
 
   const validate = (v) => (v ? "" : "Please provide a valid value!");
   const showError = () => txt.val.touched && txt.val.error;
+
+  const showRoute = derived(() => ctr.val > 5);
 
   return (
     <>
@@ -35,6 +57,8 @@ export const Counter = () => {
       <button onClick={() => ctr.val--}>-</button>
       <span>{() => ctr.val}</span>
       <button onClick={() => ctr.val++}>+</button>
+      <br />
+      {() => showRoute.val && <LazyRoute />}
     </>
   );
 };

@@ -4,7 +4,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// src/lib/url-cla.js
+// src/lib/url.js
 var SCRIPT_SCHEMES = /* @__PURE__ */ new Set(["javascript:", "vbscript:"]);
 function normalizeUrl(value2) {
   return String(value2).replace(/[\u0000-\u0020]/g, "").replace(/\\/g, "/");
@@ -17,7 +17,7 @@ function isScriptUrl(value2) {
   return SCRIPT_SCHEMES.has(urlScheme(value2));
 }
 
-// src/lib/ui-cla.js
+// src/lib/ui.js
 var activeEffect = null;
 var activeOwner = null;
 var isFlushScheduled = false;
@@ -365,6 +365,9 @@ function collectRange(nodes) {
   }
   return nodes;
 }
+function bounds(nodes) {
+  return nodes.length > 2 ? [nodes[0], nodes[nodes.length - 1]] : nodes;
+}
 function removeNodes(nodes) {
   const range = collectRange(nodes);
   for (const node of range) node.remove();
@@ -428,7 +431,8 @@ function mountReactiveChild(parent, fn) {
     if (adopting) {
       adopting = false;
       currentNodes = nodesBetween(anchor, end);
-      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode))
+        hk.mismatch = true;
       if (isText) {
         const text = String(value2);
         const only = currentNodes.length === 1 && currentNodes[0].nodeType === 3 ? currentNodes[0] : null;
@@ -437,6 +441,7 @@ function mountReactiveChild(parent, fn) {
           ownText = only;
         } else if (text !== "" || currentNodes.length) hk.mismatch = true;
       }
+      currentNodes = bounds(currentNodes);
       return;
     }
     if (isText && ownText) {
@@ -450,7 +455,7 @@ function mountReactiveChild(parent, fn) {
     }
     removeNodes(currentNodes);
     anchor.after(...nextNodes);
-    currentNodes = nextNodes;
+    currentNodes = bounds(nextNodes);
     ownText = isText ? nextNodes[0] : null;
   });
   onCleanup(() => {
@@ -571,7 +576,8 @@ function el(tag, props) {
     if (!element) hk.mismatch = true;
   }
   if (!element) {
-    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
+    if (typeof xmlns === "string")
+      element = document.createElementNS(xmlns, tag);
     else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
     else element = document.createElement(tag);
   }
@@ -673,7 +679,8 @@ function setAttr(element, key, val, prev) {
     }
   } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
     if (isServer()) setServerProperty(element, key, val);
-    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
+    else if (key === "value" || key === "defaultValue")
+      element[key] = val ?? "";
     else element[key] = !!val;
   } else if (typeof val === "boolean" && !attrNs && isStringBooleanAttr(attrName)) {
     element.setAttribute(attrName, String(val));
@@ -910,6 +917,9 @@ function list(itemsState, keyFn, renderItem) {
         ref = nodes[0];
       }
     }
+    for (const entry of cache.values()) {
+      entry.nodes = bounds(entry.nodes);
+    }
     order = placedKeys;
     if (failed) throw renderError;
   };
@@ -1006,7 +1016,7 @@ function lazy(loader, options = {}) {
       alive = false;
       clearTimeout(timer);
     });
-    if (!isServer()) begin();
+    if (!isServer()) untrack(begin);
     return fragment;
   }
   LazyComponent.preload = () => load().catch(() => null);
@@ -1113,7 +1123,12 @@ function claimElement(id, tag) {
   return node;
 }
 function hydrate(container, render, options) {
-  hk = { mode: "hydrate", id: 0, index: collectIndex(container), mismatch: false };
+  hk = {
+    mode: "hydrate",
+    id: 0,
+    index: collectIndex(container),
+    mismatch: false
+  };
   const pass = hk;
   let dispose;
   try {
@@ -1136,7 +1151,7 @@ function hydrate(container, render, options) {
   }, options);
 }
 
-// src/lib/async-state-cla.js
+// src/lib/async-state.js
 function reportAsyncError(error) {
   if (typeof globalThis.reportError === "function")
     globalThis.reportError(error);
@@ -1364,7 +1379,7 @@ function AsyncView({
   };
 }
 
-// src/lib/router-cla.js
+// src/lib/router.js
 var config = { mode: "history", base: "" };
 function normalizeBase(base) {
   if (!base || base === "/") return "";
@@ -1951,7 +1966,7 @@ __export(counter_exports, {
   App: () => App
 });
 
-// src/lib/ui-jsx-cla.js
+// src/lib/ui-jsx.js
 function createElement(type, props) {
   props = props ?? {};
   if (typeof type === "function") {
@@ -2257,7 +2272,7 @@ __export(context_exports, {
   App: () => App8
 });
 
-// src/lib/context-cla.js
+// src/lib/context.js
 var scopes = /* @__PURE__ */ new WeakMap();
 function createContext(...args) {
   const context = {
@@ -2321,7 +2336,7 @@ __export(head_exports, {
   App: () => App9
 });
 
-// src/lib/head-cla.js
+// src/lib/head.js
 var ATTR_NAME = /^[a-z_:][-a-z0-9_:.]*$/;
 var value = (v) => typeof v === "function" ? v() : v;
 function deriveKey(tag, a) {

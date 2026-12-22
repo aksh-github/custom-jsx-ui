@@ -1,6 +1,6 @@
 import { state, derived, For, lazy, onMount } from "@dom-lib";
-import { Routes, Link } from "../lib/router-cla";
-import { asyncState, AsyncView } from "../lib/async-state-cla";
+import { Routes, Link } from "../lib/router";
+import { asyncState, AsyncView } from "../lib/async-state";
 import { Counter } from "../Counter";
 
 export const handles = {};

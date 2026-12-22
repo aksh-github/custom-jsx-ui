@@ -1,5 +1,5 @@
 import { appendChild, createRoot, For, state } from "@dom-lib";
-import { asyncState, AsyncView } from "../lib/async-state-cla";
+import { asyncState, AsyncView } from "../lib/async-state";
 
 const API = "https://jsonplaceholder.typicode.com";
 

@@ -1,6 +1,6 @@
-import { state, derived, For, lazy, onMount } from "../src/lib/ui-cla";
-import { Routes, Link } from "../src/lib/router-cla";
-import { asyncState, AsyncView } from "../src/lib/async-state-cla";
+import { state, derived, For, lazy, onMount } from "../src/lib/ui";
+import { Routes, Link } from "../src/lib/router";
+import { asyncState, AsyncView } from "../src/lib/async-state";
 
 export const handles = {};
 export const calls = { loader: 0 };

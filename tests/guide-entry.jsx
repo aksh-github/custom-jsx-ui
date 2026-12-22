@@ -1,6 +1,6 @@
 // Everything the guide's examples need, in one browser bundle (see guide-test.mjs)
-export * from "../src/lib/ui-cla";
-export * from "../src/lib/router-cla";
+export * from "../src/lib/ui";
+export * from "../src/lib/router";
 export * as counter from "../docs/examples/counter.jsx";
 export * as todo from "../docs/examples/todo.jsx";
 export * as form from "../docs/examples/form.jsx";

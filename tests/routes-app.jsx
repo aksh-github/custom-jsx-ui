@@ -1,7 +1,7 @@
-import { Routes } from "../src/lib/router-cla";
-import { AsyncView } from "../src/lib/async-state-cla";
-import { StaticIsland } from "../src/lib/html-cla";
-import { Head } from "../src/lib/head-cla";
+import { Routes } from "../src/lib/router";
+import { AsyncView } from "../src/lib/async-state";
+import { StaticIsland } from "../src/lib/html";
+import { Head } from "../src/lib/head";
 
 export const calls = []; // every loader call: { name, params, query, search, signal }
 export const handles = { mounts: 0 };

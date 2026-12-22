@@ -1,5 +1,5 @@
-import { renderToString } from "../src/lib/ui-server-cla";
-import { loadRouteData } from "../src/lib/router-cla";
+import { renderToString } from "../src/lib/ui-server";
+import { loadRouteData } from "../src/lib/router";
 import { App, routes, calls } from "./routes-app.jsx";
 import fs from "node:fs";
 

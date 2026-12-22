@@ -1,5 +1,5 @@
-import { state } from "../src/lib/ui-cla";
-import { Head } from "../src/lib/head-cla";
+import { state } from "../src/lib/ui";
+import { Head } from "../src/lib/head";
 
 export const handles = {};
 

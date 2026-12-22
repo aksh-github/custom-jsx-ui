@@ -1,4 +1,4 @@
-import { renderToString } from "../src/lib/ui-server-cla";
+import { renderToString } from "../src/lib/ui-server";
 import { App } from "./context-app.jsx";
 import fs from "node:fs";
 // Three requests in a row, each with its own user: nothing may leak from one to the next

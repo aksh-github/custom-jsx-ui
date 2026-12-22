@@ -5,8 +5,8 @@ import {
   setQuery,
   back,
   router,
-} from "../lib/router-cla.js";
-import { lazy } from "../lib/ui-cla.js";
+} from "../lib/router.js";
+import { lazy } from "../lib/ui.js";
 import { SansSignal } from "../sans/Sans-signal.jsx";
 import { AsyncStateDemo } from "./AsyncStateDemo.jsx";
 import { AsyncAdvanced } from "./AsyncStateDemo2.jsx";

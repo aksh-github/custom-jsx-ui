@@ -1,4 +1,4 @@
-import { renderToString } from "../src/lib/ui-server-cla";
+import { renderToString } from "../src/lib/ui-server";
 import { App, calls } from "./app.jsx";
 import fs from "node:fs";
 const out = {};

@@ -1,6 +1,6 @@
-import { state, effect, onCleanup, onMount, lazy, getSSRData } from "../src/lib/ui-cla";
-import { Routes } from "../src/lib/router-cla";
-import { createContext, useContext } from "../src/lib/context-cla";
+import { state, effect, onCleanup, onMount, lazy, getSSRData } from "../src/lib/ui";
+import { Routes } from "../src/lib/router";
+import { createContext, useContext } from "../src/lib/context";
 
 export const Theme = createContext("light"); // has a default
 export const User = createContext(); // no default: a provider is required

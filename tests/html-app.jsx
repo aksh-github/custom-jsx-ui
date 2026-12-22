@@ -1,5 +1,5 @@
-import { state } from "../src/lib/ui-cla";
-import { StaticIsland } from "../src/lib/html-cla";
+import { state } from "../src/lib/ui";
+import { StaticIsland } from "../src/lib/html";
 
 export const handles = { islandClicks: 0 };
 export const md = `<h1 id="t">Title</h1><p>Hello &amp; <em>world</em> &lt;3 <a href="/x?a=1&amp;b=2">link</a></p><pre><code class="language-js">const a = 1 &lt; 2;

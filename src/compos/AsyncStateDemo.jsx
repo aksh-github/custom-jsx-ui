@@ -1,5 +1,5 @@
 import { state } from "@dom-lib";
-import { AsyncView, asyncState } from "../lib/async-state-cla.js";
+import { AsyncView, asyncState } from "../lib/async-state.js";
 
 const delay = (ms, signal) =>
   new Promise((resolve, reject) => {

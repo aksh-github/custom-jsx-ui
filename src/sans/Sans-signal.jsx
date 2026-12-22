@@ -1,5 +1,5 @@
 import { derived, effect, onCleanup, onMount, state, For } from "@dom-lib";
-// import { For } from "../lib/ui-jsx-cla";
+// import { For } from "../lib/ui-jsx";
 import "./sans-style.css";
 
 const TABS = {

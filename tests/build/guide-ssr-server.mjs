@@ -1,7 +1,7 @@
-// src/lib/ui-server-cla.js
+// src/lib/ui-server.js
 import { parseHTML } from "linkedom";
 
-// src/lib/url-cla.js
+// src/lib/url.js
 var SCRIPT_SCHEMES = /* @__PURE__ */ new Set(["javascript:", "vbscript:"]);
 function normalizeUrl(value2) {
   return String(value2).replace(/[\u0000-\u0020]/g, "").replace(/\\/g, "/");
@@ -14,7 +14,7 @@ function isScriptUrl(value2) {
   return SCRIPT_SCHEMES.has(urlScheme(value2));
 }
 
-// src/lib/ui-cla.js
+// src/lib/ui.js
 var activeEffect = null;
 var activeOwner = null;
 var isFlushScheduled = false;
@@ -265,6 +265,9 @@ function collectRange(nodes) {
   }
   return nodes;
 }
+function bounds(nodes) {
+  return nodes.length > 2 ? [nodes[0], nodes[nodes.length - 1]] : nodes;
+}
 function removeNodes(nodes) {
   const range = collectRange(nodes);
   for (const node of range) node.remove();
@@ -328,7 +331,8 @@ function mountReactiveChild(parent, fn) {
     if (adopting) {
       adopting = false;
       currentNodes = nodesBetween(anchor, end);
-      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode)) hk.mismatch = true;
+      if (nextNodes.some((n) => n.nodeType === 1 && !n.parentNode))
+        hk.mismatch = true;
       if (isText) {
         const text = String(value2);
         const only = currentNodes.length === 1 && currentNodes[0].nodeType === 3 ? currentNodes[0] : null;
@@ -337,6 +341,7 @@ function mountReactiveChild(parent, fn) {
           ownText = only;
         } else if (text !== "" || currentNodes.length) hk.mismatch = true;
       }
+      currentNodes = bounds(currentNodes);
       return;
     }
     if (isText && ownText) {
@@ -350,7 +355,7 @@ function mountReactiveChild(parent, fn) {
     }
     removeNodes(currentNodes);
     anchor.after(...nextNodes);
-    currentNodes = nextNodes;
+    currentNodes = bounds(nextNodes);
     ownText = isText ? nextNodes[0] : null;
   });
   onCleanup(() => {
@@ -471,7 +476,8 @@ function el(tag, props) {
     if (!element) hk.mismatch = true;
   }
   if (!element) {
-    if (typeof xmlns === "string") element = document.createElementNS(xmlns, tag);
+    if (typeof xmlns === "string")
+      element = document.createElementNS(xmlns, tag);
     else if (SVG_TAGS.has(tag)) element = document.createElementNS(SVG_NS, tag);
     else element = document.createElement(tag);
   }
@@ -573,7 +579,8 @@ function setAttr(element, key, val, prev) {
     }
   } else if (PROPERTY_KEYS.has(key) && (isServer() || key in element)) {
     if (isServer()) setServerProperty(element, key, val);
-    else if (key === "value" || key === "defaultValue") element[key] = val ?? "";
+    else if (key === "value" || key === "defaultValue")
+      element[key] = val ?? "";
     else element[key] = !!val;
   } else if (typeof val === "boolean" && !attrNs && isStringBooleanAttr(attrName)) {
     element.setAttribute(attrName, String(val));
@@ -644,7 +651,7 @@ function claimElement(id, tag) {
   return node;
 }
 
-// src/lib/head-cla.js
+// src/lib/head.js
 var ATTR_NAME = /^[a-z_:][-a-z0-9_:.]*$/;
 var value = (v) => typeof v === "function" ? v() : v;
 var escapeText = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -755,7 +762,7 @@ function Head(props) {
   return null;
 }
 
-// src/lib/ui-server-cla.js
+// src/lib/ui-server.js
 var { document: document2, Node: Node2, DocumentFragment: DocumentFragment2 } = parseHTML(
   "<!doctype html><html><body></body></html>"
 );
@@ -770,7 +777,7 @@ function renderToString(render2, { url = "/", data } = {}) {
   return { html, head, redirect: ctx.redirect, status: ctx.redirect ? 302 : ctx.status };
 }
 
-// src/lib/ui-jsx-cla.js
+// src/lib/ui-jsx.js
 function createElement(type, props) {
   props = props ?? {};
   if (typeof type === "function") {
