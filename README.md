@@ -42,12 +42,12 @@ custom-jsx-ui
 
 The package exposes only these public entry points:
 
-| Import path | Public APIs |
-| --- | --- |
-| `bungee` | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
-| `bungee/router` | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery` |
-| `bungee/server` | `renderToString`, `serializeSSRData`, `renderHead` |
-| `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV` |
+| Import path          | Public APIs                                                                                                                                                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bungee`             | `state`, `derived`, `effect`, `createRoot`, `onCleanup`, `onMount`, `untrack`, `lazy`, `For`, `list`, `hydrate`, `el`, `appendChild`, `flushSync`, `createContext`, `provide`, `useContext`, `asyncState`, `AsyncView`, `Head`, `StaticIsland` |
+| `bungee/router`      | `Routes`, `Link`, `navigate`, `setQuery`, `back`, `forward`, `go`, `router`, `configureRouter`, `matchPath`, `loadRouteData`, `href`, `isActive`, `parseQuery`, `stringifyQuery`                                                               |
+| `bungee/server`      | `renderToString`, `serializeSSRData`, `renderHead`                                                                                                                                                                                             |
+| `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV`                                                                                                                                                                                                            |
 
 The package intentionally does not expose the individual `src/lib/*.js` files.
 The barrel files export only APIs intended for users.
@@ -181,4 +181,5 @@ npm install linkedom
 
 ### Typescript support
 
-Check documentation in typescript-support folder.
+tsconfig.json: set `"jsx": "react-jsx"`, `"jsxImportSource": "bungee"` and `"moduleResolution": "bundler"`. "node16" or "nodenext" also works, but the old "node" setting can't read the exports map.
+vite.config.js: set `esbuild: { jsx: "automatic", jsxImportSource: "bungee" }`.
