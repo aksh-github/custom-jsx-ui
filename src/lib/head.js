@@ -19,8 +19,8 @@
 // A tag is identified by its key: `meta:name:description`, `link:canonical`, ... derived from its
 // attributes, or set with a `key` field. A meta/link with nothing to derive a key from needs `key`.
 // `<Head>` renders nothing, so it can go anywhere in a component.
-import { effect, onCleanup, getSSRContext } from "./ui-cla";
-import { isScriptUrl } from "./url-cla";
+import { effect, onCleanup, getSSRContext } from "./ui";
+import { isScriptUrl } from "./url";
 
 const ATTR_NAME = /^[a-z_:][-a-z0-9_:.]*$/;
 const value = (v) => (typeof v === "function" ? v() : v);
@@ -84,7 +84,7 @@ function merge(entries) {
   return { title, tags };
 }
 
-// Server: the head markup for what the render collected (ui-server-cla.js calls this)
+// Server: the head markup for what the render collected (ui-server.js calls this)
 export function renderHead(entries = []) {
   const { title, tags } = merge(entries);
   let out = title === undefined ? "" : `<title>${escapeText(title)}</title>`;

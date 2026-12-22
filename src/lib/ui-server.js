@@ -12,10 +12,10 @@
 // requests). effect() runs on the server (it is also the binding primitive); onMount() and refs
 // do not. Use isServer() to skip other browser-only work.
 import { parseHTML } from "linkedom";
-import { ssrPass } from "./ui-cla";
-import { renderHead } from "./head-cla";
+import { ssrPass } from "./ui";
+import { renderHead } from "./head";
 
-// ui-cla.js builds real DOM nodes through these globals
+// ui.js builds real DOM nodes through these globals
 const { document, Node, DocumentFragment } = parseHTML(
   "<!doctype html><html><body></body></html>",
 );
@@ -31,4 +31,4 @@ export function renderToString(render, { url = "/", data } = {}) {
   return { html, head, redirect: ctx.redirect, status: ctx.redirect ? 302 : ctx.status };
 }
 
-export { serializeSSRData } from "./ui-cla";
+export { serializeSSRData } from "./ui";

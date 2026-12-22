@@ -17,9 +17,9 @@ export {
   getOwner,
   runWithOwner,
   getSSRData,
-} from "./ui-cla";
+} from "./ui";
 
-export { asyncState, AsyncView } from "./async-state-cla";
-export { createContext, provide, useContext } from "./context-cla";
-export { Head } from "./head-cla";
-export { StaticIsland } from "./html-cla";
+export { asyncState, AsyncView } from "./async-state";
+export { createContext, provide, useContext } from "./context";
+export { Head } from "./head";
+export { StaticIsland } from "./html";

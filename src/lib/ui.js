@@ -1,4 +1,4 @@
-import { isScriptUrl } from "./url-cla";
+import { isScriptUrl } from "./url";
 
 // ==========================================
 // 1. AUTO-BATCHED REACTIVITY & OWNERSHIP ENGINE
@@ -830,7 +830,7 @@ function isStringBooleanAttr(name) {
 // Attributes the browser loads or navigates to. A javascript:/vbscript: URL in them runs
 // script, so a value like href={userInput} would be an XSS hole. Other schemes (http(s),
 // mailto, data: images, relative paths, ...) pass through untouched. The check itself
-// (isScriptUrl) lives in url-cla.js and is shared with the router's Link.
+// (isScriptUrl) lives in url.js and is shared with the router's Link.
 const URL_ATTRS = new Set([
   "href",
   "xlink:href",
@@ -1387,7 +1387,7 @@ export function For({ each, by = (item) => item, fallback, children }) {
 // ==========================================
 // 5. SERVER RENDERING & HYDRATION
 // ==========================================
-// Server: ui-server-cla.js runs ssrPass() against a server DOM and serializes the result.
+// Server: ui-server.js runs ssrPass() against a server DOM and serializes the result.
 // Client: hydrate() runs the same render function against the server's markup. Elements and
 // markers are claimed by id instead of created, so existing nodes are kept and only listeners,
 // refs and reactive bindings are attached. Passes are synchronous. lazy() components and
@@ -1443,7 +1443,7 @@ function collectIndex(root) {
     if (n.nodeType === 1) {
       const id = n.getAttribute(HK_ATTR);
       if (id !== null) index.set(id, n);
-      // An HTML island (html-cla.js): the element is claimed like any other, but what is inside
+      // An HTML island (html.js): the element is claimed like any other, but what is inside
       // it is plain markup the lib never touches, so it is not visited at all
       if (n.hasAttribute(HK_ISLAND)) {
         n = nextOutside(walker);

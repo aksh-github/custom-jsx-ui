@@ -1,4 +1,4 @@
-// URL safety helpers shared by ui-cla.js (el / setAttr) and router-cla.js (Link, navigate, href),
+// URL safety helpers shared by ui.js (el / setAttr) and router.js (Link, navigate, href),
 // so both read a URL the same way. Internal: not re-exported from the public modules.
 
 const SCRIPT_SCHEMES = new Set(["javascript:", "vbscript:"]);

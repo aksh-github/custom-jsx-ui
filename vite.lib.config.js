@@ -7,7 +7,7 @@ const entry = (file) => fileURLToPath(new URL(file, libDir));
 
 const packageJson = {
   name: "bungee",
-  version: "0.1.2",
+  version: "0.2.0",
   type: "module",
   peerDependencies: {
     linkedom: "^0.18.15",
@@ -42,7 +42,7 @@ export default defineConfig({
   publicDir: false,
   resolve: {
     alias: {
-      "@dom-lib": entry("ui-cla.js"),
+      "@dom-lib": entry("ui.js"),
     },
   },
   build: {

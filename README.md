@@ -17,14 +17,14 @@ custom-jsx-ui
 ├─ server.js
 ├─ src
 │  ├─ lib
-│  │  ├─ async-state-cla.js
-│  │  ├─ head-cla.js
-│  │  ├─ html-cla.js
-│  │  ├─ router-cla.js
-│  │  ├─ ui-cla.js
-│  │  ├─ ui-jsx-cla.js
-│  │  ├─ ui-server-cla.js
-│  │  └─ url-cla.js
+│  │  ├─ async-state.js
+│  │  ├─ head.js
+│  │  ├─ html.js
+│  │  ├─ router.js
+│  │  ├─ ui.js
+│  │  ├─ ui-jsx.js
+│  │  ├─ ui-server.js
+│  │  └─ url.js
 │  ├─ main.jsx
 │  └─ server
 │     ├─ About.jsx
@@ -49,7 +49,7 @@ The package exposes only these public entry points:
 | `bungee/server` | `renderToString`, `serializeSSRData`, `renderHead` |
 | `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV` |
 
-The package intentionally does not expose the individual `src/lib/*-cla.js` files.
+The package intentionally does not expose the individual `src/lib/*.js` files.
 The barrel files export only APIs intended for users.
 
 ### Usage
@@ -114,12 +114,12 @@ dist-lib/
   router.js
   server.js
   jsx-runtime.js
-  async-state-cla-*.js
-  head-cla-*.js
-  ui-cla-*.js
+  async-state-*.js
+  head-*.js
+  ui-*.js
 ```
 
-The `*-cla-*.js` files are shared chunks referenced by the public entry files.
+The `*-*.js` files are shared chunks referenced by the public entry files.
 
 ### Installing the package
 

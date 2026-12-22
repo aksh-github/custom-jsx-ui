@@ -42,7 +42,7 @@ app.use(async (req, res) => {
     const data = { ...(await entry.load(url)), renderedAt: new Date().toISOString(), origin };
     const { html, head, redirect, status, dataScript } = entry.render(url, data);
     if (head === undefined) {
-      console.warn("render() returned no `head`: return it from entry-server.jsx (renderToString gives it) and use the current ui-server-cla.js");
+      console.warn("render() returned no `head`: return it from entry-server.jsx (renderToString gives it) and use the current ui-server.js");
     }
     if (redirect) return res.redirect(302, redirect);
     res

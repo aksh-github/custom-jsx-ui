@@ -27,7 +27,7 @@
 // - A provider adds no DOM, so it does not take part in hydration. On the server a provider inside
 //   the render function gives every request its own value; derive it from getSSRData() so the
 //   browser starts from the same one.
-import { createRoot, getOwner, runWithOwner, onCleanup } from "./ui-cla";
+import { createRoot, getOwner, runWithOwner, onCleanup } from "./ui";
 
 // owner of a provider's scope -> what it provides
 const scopes = new WeakMap();

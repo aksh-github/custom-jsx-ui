@@ -112,7 +112,7 @@ The package exposes only these public entry points:
 | `bungee/server` | `renderToString`, `serializeSSRData`, `renderHead` |
 | `bungee/jsx-runtime` | `Fragment`, `jsx`, `jsxs`, `jsxDEV` |
 
-Do not import the individual `src/lib/*-cla.js` files. The package's barrel files export only the
+Do not import the individual `src/lib/*.js` files. The package's barrel files export only the
 APIs intended for users.
 
 Configure JSX to use Bungee's automatic runtime in the consuming Vite project:
