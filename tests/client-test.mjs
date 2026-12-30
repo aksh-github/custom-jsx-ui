@@ -36,6 +36,13 @@ if (mode === "tamper") {
   check("pending view hydrated", !!root.querySelector("#pend"));
   await tick(40);
   check("asyncState loaded on the client, once", m.calls.loader === 1 && root.querySelector("#adata")?.textContent === "pq" && root.querySelector("#adata2")?.textContent === "pq");
+  m.handles.res.refetch();
+  await tick(10);
+  check("delayed pending is hidden before the delay", !root.querySelector("#pend") && root.querySelector("#async2").textContent !== "wait");
+  await tick(20);
+  check("delayed pending appears after the delay", !!root.querySelector("#pend") && root.querySelector("#async2").textContent === "wait");
+  await tick(30);
+  check("delayed pending clears when the request resolves", m.calls.loader === 2 && !root.querySelector("#pend") && root.querySelector("#adata")?.textContent === "pq" && root.querySelector("#adata2")?.textContent === "pq");
   check("lazy component loaded on the client", url !== "/lazy" || (!!root.querySelector("#lz") && !root.querySelector("#lzfb")));
   check("onMount ran", root.querySelector("#m").textContent === "mounted");
   const h1 = root.querySelector("h1");

@@ -163,6 +163,7 @@ export function asyncState<T, I = undefined>(
 export function AsyncView<T, I = undefined>(props: {
   resource: AsyncResource<T, I>;
   stable?: false;
+  delay?: number;
   pending?: Child;
   failed?: Child | ((error: unknown, result: AsyncResult<T, I>) => Child);
   children: (data: T, result: AsyncResult<T, I>) => Child;
@@ -170,6 +171,7 @@ export function AsyncView<T, I = undefined>(props: {
 export function AsyncView<T, I = undefined>(props: {
   resource: AsyncResource<T, I>;
   stable: true;
+  delay?: number;
   pending?: Child;
   failed?:
     | Child

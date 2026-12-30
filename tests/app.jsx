@@ -15,7 +15,11 @@ export function App() {
   const text = state("hi");
   const mounted = state(false);
   const dbl = derived(() => count.val * 2);
-  const res = asyncState(() => { calls.loader++; return new Promise((r) => setTimeout(() => r(["p", "q"]), 5)); });
+  const res = asyncState(() => {
+    calls.loader++;
+    const ms = calls.loader === 1 ? 5 : 40;
+    return new Promise((r) => setTimeout(() => r(["p", "q"]), ms));
+  });
   Object.assign(handles, { count, items, show, text, mounted, res });
   onMount(() => { mounted.val = true; });
   return (
@@ -32,8 +36,8 @@ export function App() {
       <ul id="txt"><For each={items} by={(i) => i.id}>{(item) => item.t}</For></ul>
       <ul id="frag"><For each={items} by={(i) => i.id}>{(item) => <><b>{item.t}</b></>}</For></ul>
       <ul id="arr"><For each={items} by={(i) => i.id}>{(item) => [<b>{item.t}</b>, <i>{item.t}</i>]}</For></ul>
-      <div id="async"><AsyncView resource={res} pending={() => <span id="pend">...</span>}>{(d) => <ul id="adata">{d.map((x) => <li>{x}</li>)}</ul>}</AsyncView></div>
-      <div id="async2"><AsyncView stable resource={res} pending="wait">{(d) => <ul id="adata2"><For each={d} by={(x) => x}>{(x) => <li>{x}</li>}</For></ul>}</AsyncView></div>
+      <div id="async"><AsyncView resource={res} delay={20} pending={() => <span id="pend">...</span>}>{(d) => <ul id="adata">{d.map((x) => <li>{x}</li>)}</ul>}</AsyncView></div>
+      <div id="async2"><AsyncView stable resource={res} delay={20} pending="wait">{(d) => <ul id="adata2"><For each={d} by={(x) => x}>{(x) => <li>{x}</li>}</For></ul>}</AsyncView></div>
       <form>
         <input id="in" type="text" value={() => text.val} onInput={(e) => (text.val = e.target.value)} />
         <input id="cb" type="checkbox" checked={() => count.val > 1} onChange={() => {}} />

@@ -1330,16 +1330,37 @@ function AsyncView({
   pending = null,
   failed,
   children,
-  stable = false
+  stable = false,
+  delay = 0
 }) {
   if (typeof children !== "function") {
     throw new TypeError("AsyncView: children must be a render function");
   }
   const renderFailed = (error, getResult) => typeof failed === "function" ? untrack(() => failed(error, getResult)) : failed ?? String(error?.message ?? error);
+  const pendingVisible = state(false);
+  let timer = null;
+  effect(() => {
+    const status = resource.val.status;
+    clearTimeout(timer);
+    onCleanup(() => clearTimeout(timer));
+    if (status !== "pending") {
+      pendingVisible.val = false;
+      return;
+    }
+    if (delay <= 0 || isServer() || isHydrating()) {
+      pendingVisible.val = true;
+      return;
+    }
+    pendingVisible.val = false;
+    timer = setTimeout(() => {
+      if (resource.val.status === "pending") pendingVisible.val = true;
+    }, delay);
+  });
   if (!stable) {
     return () => {
       const result = resource.val;
       if (result.status === "pending") {
+        if (!pendingVisible.val) return null;
         return typeof pending === "function" ? untrack(pending) : pending;
       }
       if (result.status === "error") {
@@ -1370,6 +1391,7 @@ function AsyncView({
   return () => {
     const key = branch.val;
     if (key === "pending") {
+      if (!pendingVisible.val) return null;
       return typeof pending === "function" ? untrack(pending) : pending;
     }
     if (key === "ready") {

@@ -1,4 +1,12 @@
-import { derived, effect, isServer, onCleanup, state, untrack } from "@dom-lib";
+import {
+  derived,
+  effect,
+  isHydrating,
+  isServer,
+  onCleanup,
+  state,
+  untrack,
+} from "@dom-lib";
 
 function reportAsyncError(error) {
   if (typeof globalThis.reportError === "function")
@@ -255,6 +263,9 @@ export function asyncState(
  *
  * pending / failed: prefer a function. A plain Node can only be in one place, so a
  * Node shared by two AsyncViews is shown by whichever mounted it last.
+ *
+ * delay: milliseconds to wait before showing pending. The server and hydration pass
+ * show pending immediately so their markup matches; delay applies to browser-only renders.
  */
 export function AsyncView({
   resource,
@@ -262,6 +273,7 @@ export function AsyncView({
   failed,
   children,
   stable = false,
+  delay = 0,
 }) {
   if (typeof children !== "function") {
     throw new TypeError("AsyncView: children must be a render function");
@@ -272,10 +284,33 @@ export function AsyncView({
       ? untrack(() => failed(error, getResult))
       : (failed ?? String(error?.message ?? error));
 
+  const pendingVisible = state(false);
+  let timer = null;
+  effect(() => {
+    const status = resource.val.status;
+    clearTimeout(timer);
+    onCleanup(() => clearTimeout(timer));
+
+    if (status !== "pending") {
+      pendingVisible.val = false;
+      return;
+    }
+    if (delay <= 0 || isServer() || isHydrating()) {
+      pendingVisible.val = true;
+      return;
+    }
+
+    pendingVisible.val = false;
+    timer = setTimeout(() => {
+      if (resource.val.status === "pending") pendingVisible.val = true;
+    }, delay);
+  });
+
   if (!stable) {
     return () => {
       const result = resource.val;
       if (result.status === "pending") {
+        if (!pendingVisible.val) return null;
         return typeof pending === "function" ? untrack(pending) : pending;
       }
       if (result.status === "error") {
@@ -312,6 +347,7 @@ export function AsyncView({
   return () => {
     const key = branch.val;
     if (key === "pending") {
+      if (!pendingVisible.val) return null;
       return typeof pending === "function" ? untrack(pending) : pending;
     }
     if (key === "ready") {

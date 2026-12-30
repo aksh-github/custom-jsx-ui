@@ -459,10 +459,12 @@ export const view = <Routes routes={routes} />;
 - Call it inside a component or `createRoot`. It aborts the request when superseded or removed.
 - On the server it never calls the loader (pending, or the `initial` result).
 
-`<AsyncView resource pending failed stable>{(data, result) => node}</AsyncView>`
+`<AsyncView resource pending failed stable delay>{(data, result) => node}</AsyncView>`
 
 - `pending`: a function or node shown while pending. `failed(error, result)`: a function (or a string)
   shown on error; default is the error message.
+- `delay`: milliseconds to wait before showing `pending` in browser-only renders. The server and
+  hydration pass show it immediately so markup stays identical.
 - By default the children function re-runs for every new result. With `stable`, it runs once per
   branch and receives read-only signals instead of values (`data.val`, `result.val`), which keeps DOM
   state, focus and scroll across streamed values and refetches.
