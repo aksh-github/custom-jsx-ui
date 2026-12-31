@@ -3,7 +3,7 @@ import { Head } from "@dom-head";
 import { Home, Post } from "./pages";
 import { fetchPosts, fetchPost, summary, toHtml } from "./data";
 
-const About = lazy(() => import("./About.jsx"), {
+const LazyAbout = lazy(() => import("./About.jsx"), {
   fallback: () => <p>Loading…</p>,
 });
 
@@ -39,7 +39,7 @@ export const routes = {
   "/about": () => (
     <>
       <Head title="About" />
-      <About />
+      <LazyAbout />
     </>
   ),
   "/old-about": { redirect: "/about" },

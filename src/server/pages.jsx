@@ -11,13 +11,19 @@ import { Site } from "./site";
 export function Home({ data }) {
   const site = useContext(Site); // set by the provider in App.jsx, no props needed
   return (
-    <section>
-      <Head title="All posts" link={[{ rel: "canonical", href: `${site.origin}/` }]} />
+    <section style={{ minHeight: "400px" }}>
+      <Head
+        title="All posts"
+        link={[{ rel: "canonical", href: `${site.origin}/` }]}
+      />
       <h1>Posts</h1>
       <AsyncView
+        delay={1200}
         resource={data}
         pending={() => <p id="loading">Loading posts…</p>}
-        failed={(error) => <p id="failed">Could not load posts: {error.message}</p>}
+        failed={(error) => (
+          <p id="failed">Could not load posts: {error.message}</p>
+        )}
       >
         {(list) => (
           <ul id="posts">
@@ -37,7 +43,10 @@ export function Home({ data }) {
 
 const NoSuchPost = () => (
   <>
-    <Head title="Post not found" meta={[{ name: "robots", content: "noindex" }]} />
+    <Head
+      title="Post not found"
+      meta={[{ name: "robots", content: "noindex" }]}
+    />
     <p id="missing">No such post.</p>
   </>
 );
@@ -50,7 +59,11 @@ export function Post({ data }) {
       pending={() => <p id="loading">Loading post…</p>}
       // A 404 from the loader is sent with the page, and the server answers 404 too
       failed={(error) =>
-        error.status === 404 ? <NoSuchPost /> : <p id="failed">Could not load the post: {error.message}</p>
+        error.status === 404 ? (
+          <NoSuchPost />
+        ) : (
+          <p id="failed">Could not load the post: {error.message}</p>
+        )
       }
     >
       {(page) => (
@@ -61,9 +74,14 @@ export function Post({ data }) {
               { name: "description", content: page.description },
               { property: "og:type", content: "article" },
               { property: "og:title", content: page.title },
-              { property: "og:url", content: `${site.origin}/posts/${page.id}` },
+              {
+                property: "og:url",
+                content: `${site.origin}/posts/${page.id}`,
+              },
             ]}
-            link={[{ rel: "canonical", href: `${site.origin}/posts/${page.id}` }]}
+            link={[
+              { rel: "canonical", href: `${site.origin}/posts/${page.id}` },
+            ]}
             jsonLd={{
               "@context": "https://schema.org",
               "@type": "BlogPosting",
