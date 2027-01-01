@@ -248,7 +248,27 @@
       ]
     },
     "Plain": {
-      "children": []
+      "children": [
+        {
+          "name": "primaryDestination",
+          "type": "select",
+          "label": "Primary Destination",
+          "defaultValue": "",
+          "children": [
+            { "value": "", "label": "--- Select Destination ---" },
+            { "value": "NY", "label": "New York, USA" },
+            { "value": "PAR", "label": "Paris, France" },
+            { "value": "TOK", "label": "Tokyo, Japan" },
+            { "value": "SYD", "label": "Sydney, Australia" }
+          ],
+          "validation": {
+            "required": true,
+            "messages": {
+              "required": "Please select a primary destination."
+            }
+          }
+        }
+      ]
     }
   }
 }

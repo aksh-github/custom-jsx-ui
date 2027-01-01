@@ -4,6 +4,24 @@ import { loadUI } from "./utils";
 
 let nextJsonFormConsumerId = 0;
 
+const withInitialDependentFields = (schema) => {
+  const usecaseField = schema?.form?.children?.find(
+    (field) => field.name === "selectUsecase",
+  );
+  const usecase = usecaseField?.defaultValue ?? usecaseField?.value ?? "";
+  const dependentFields = schema?.more?.[usecase]?.children;
+
+  if (!dependentFields) return schema;
+
+  return {
+    ...schema,
+    form: {
+      ...schema.form,
+      children: schema.form.children.concat(dependentFields),
+    },
+  };
+};
+
 export const JsonFormConsumer = (props = {}) => {
   const instanceId =
     props.instanceId ||
@@ -40,7 +58,7 @@ export const JsonFormConsumer = (props = {}) => {
     let disposed = false;
     loadUI("/form2.json?t=" + Date.now()).then(
       (data) => {
-        if (!disposed) uiJson.val = data;
+        if (!disposed) uiJson.val = withInitialDependentFields(data);
       },
       (error) => {
         console.error("Unable to load the JSON form.", error);
