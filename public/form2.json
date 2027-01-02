@@ -41,7 +41,7 @@
         {
           "id": "checkAgree",
           "name": "checkAgree",
-          "defaultValue": true,
+          "defaultValue": false,
           "type": "checkbox",
           "label": "Do you agree?",
           "validation": {

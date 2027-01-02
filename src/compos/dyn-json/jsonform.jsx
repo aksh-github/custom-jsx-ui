@@ -13,6 +13,12 @@ const ErrorMessage = ({ id, error }) => (
   </div>
 );
 
+// Checkboxes always hold a boolean; other controls default to "".
+const getInitialFieldValue = (field) => {
+  const initial = field.value ?? field.defaultValue;
+  return field.type === "checkbox" ? Boolean(initial) : (initial ?? "");
+};
+
 // `onBlur` is attached per control only (not on the <form>). Native `blur`
 // doesn't bubble, so a form-level handler would either never fire or fire a
 // second time, depending on how the lib wires events.
@@ -23,10 +29,7 @@ const Field = ({ field, formState, formInstanceId, onBlur }) => {
   const fieldId = getFieldId(formInstanceId, field);
   const errorId = `${fieldId}-error`;
   const value = () =>
-    formState.val?.[field.name]?.value ??
-    field.value ??
-    field.defaultValue ??
-    "";
+    formState.val?.[field.name]?.value ?? getInitialFieldValue(field);
   const error = () => formState.val?.[field.name]?.error ?? "";
 
   return (
@@ -36,14 +39,13 @@ const Field = ({ field, formState, formInstanceId, onBlur }) => {
         fieldId={fieldId}
         errorId={errorId}
         value={value}
+        error={error}
         onBlur={onBlur}
       />
       <ErrorMessage id={errorId} error={error} />
     </div>
   );
 };
-
-const getInitialFieldValue = (field) => field.value ?? field.defaultValue ?? "";
 
 const JsonForm = ({
   uiJson,
