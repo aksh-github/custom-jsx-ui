@@ -8,6 +8,7 @@ import { cx } from "./utils";
  *   fieldId  - unique DOM id for the control
  *   errorId  - DOM id of the error element (for aria-describedby)
  *   value    - signal-style getter: () => current value
+ *   error    - signal-style getter: () => current error message, or ""
  *   onBlur   - blur handler to attach to the control
  *
  * It returns the label + control only. The wrapper and error message are
@@ -18,10 +19,11 @@ export const getFieldId = (formInstanceId, field) =>
   `${formInstanceId}-${field.id || field.name}`;
 
 // Attributes every control shares.
-const baseProps = ({ field, fieldId, errorId, onBlur }) => ({
+const baseProps = ({ field, fieldId, errorId, error, onBlur }) => ({
   id: fieldId,
   name: field.name,
   "aria-describedby": errorId,
+  "aria-invalid": () => (error() ? "true" : "false"),
   onBlur,
 });
 
@@ -42,12 +44,22 @@ const Label = ({ htmlFor, children }) => (
   </label>
 );
 
+const numberProps = ({ field }) =>
+  field.type === "number"
+    ? {
+        min: field.validation?.min,
+        max: field.validation?.max,
+        step: field.step ?? "any",
+      }
+    : {};
+
 const TextInput = (props) => (
   <div>
     <Label htmlFor={props.fieldId}>{props.field.label}</Label>
     <input
       type={props.field.type}
       {...textLikeProps(props)}
+      {...numberProps(props)}
       value={props.value}
     />
   </div>
@@ -103,6 +115,7 @@ const fieldRenderers = {
   email: TextInput,
   password: TextInput,
   textarea: Textarea,
+  number: TextInput,
   select: Select,
   checkbox: Checkbox,
 };

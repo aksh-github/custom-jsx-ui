@@ -117,6 +117,21 @@ export const validate = (uiJson, name, value) => {
     }
   }
 
+  // For input type number
+  if ((validation.min != null || validation.max != null) && value !== "") {
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+      return message("number", `${label} must be a number`);
+    }
+    if (validation.min != null && number < validation.min) {
+      return message("min", `${label} should be at least ${validation.min}`);
+    }
+    if (validation.max != null && number > validation.max) {
+      return message("max", `${label} should be at most ${validation.max}`);
+    }
+  }
+
   return "";
 };
 
